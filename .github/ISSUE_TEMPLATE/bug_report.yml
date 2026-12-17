@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report a crash, rendering glitch, PDF export issue, or Windows integration bug
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please check existing issues first so we don't duplicate work.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug.
+      placeholder: Tell us what you expected vs. what happened...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the issue?
+      placeholder: |
+        1. Open file '...'
+        2. Switch to Dark mode / Press Ctrl+P
+        3. See error...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MD Reader Version
+      description: Shown in the Appearance menu or About/Update dialog (e.g., v0.1.0)
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: Install Method
+      options:
+        - Setup Installer (.exe)
+        - Portable ZIP
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows Version
+      placeholder: Windows 11 24H2 (x64)
+    validations:
+      required: false
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal Markdown sample (optional)
+      description: Paste a small Markdown snippet if this happens with specific syntax or diagrams.
+      render: markdown

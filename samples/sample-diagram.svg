@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="140" viewBox="0 0 520 140">
+  <rect width="520" height="140" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="24" y="34" width="120" height="72" rx="8" fill="#2563eb"/>
+  <text x="84" y="75" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">Markdown</text>
+  <path d="M154 70 L194 70" stroke="#475569" stroke-width="3" marker-end="url(#arrow)"/>
+  <rect x="200" y="34" width="120" height="72" rx="8" fill="#0f172a"/>
+  <text x="260" y="75" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">Rust + Wry</text>
+  <path d="M330 70 L370 70" stroke="#475569" stroke-width="3"/>
+  <rect x="376" y="34" width="120" height="72" rx="8" fill="#16a34a"/>
+  <text x="436" y="75" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">Clean PDF</text>
+</svg>

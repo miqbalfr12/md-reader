@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-font="sans" data-width="medium">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MD Reader</title>
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="/syntax.css" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="toolbar" role="toolbar" aria-label="Document controls">
+      <div class="toolbar-group toolbar-left">
+        <button id="btnToc" class="icon-btn" title="Toggle Outline (Ctrl+\)" aria-label="Toggle Outline">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+        </button>
+        <button id="btnOpen" class="btn btn-ghost" title="Open File (Ctrl+O)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Open</span>
+        </button>
+        <button id="btnOpenFolder" class="btn btn-ghost" title="Open Folder (Ctrl+Shift+O)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Folder</span>
+        </button>
+        <div class="popover-anchor">
+          <button id="btnRecent" class="btn btn-ghost" title="Recent Files">
+            <span>Recent</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="recentPopover" class="popover recent-popover hidden" role="menu">
+            <div class="popover-header">
+              <span>Recent Files</span>
+              <button id="btnClearRecent" class="link-btn" type="button">Clear</button>
+            </div>
+            <div id="recentPopoverList" class="recent-list"></div>
+          </div>
+        </div>
+        <div class="doc-badge" id="docBadge">
+          <span id="docTypeIcon" class="file-type-icon hidden" aria-hidden="true"></span>
+          <span id="docTitleLabel" class="doc-title-label">No file open</span>
+          <span id="dirtyDot" class="dirty-dot hidden" title="Unsaved edits">●</span>
+          <span id="livePill" class="live-pill hidden" title="Watching file for external changes">Live</span>
+          <button id="btnCloseDoc" class="icon-btn icon-btn-xs hidden" type="button" title="Close Document (Ctrl+W)" aria-label="Close Document">✕</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group toolbar-center">
+        <div id="modeSegmented" class="segmented" role="group" aria-label="View mode">
+          <button class="seg-btn active" data-mode="read" title="Reader View">Read</button>
+          <button class="seg-btn" data-mode="split" title="Split Edit & Preview (Ctrl+E)">Split</button>
+          <button class="seg-btn" data-mode="edit" title="Raw Markdown Editor">Edit</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group toolbar-right">
+        <button id="btnUpdateBadge" class="update-badge hidden" type="button" title="Update available — view release notes">
+          <span class="update-badge-dot" aria-hidden="true"></span>
+          <span id="updateBadgeText">Update</span>
+        </button>
+        <button id="btnSave" class="btn btn-ghost hidden" title="Save (Ctrl+S)">Save</button>
+        <button id="btnFind" class="icon-btn" title="Find in Document (Ctrl+F)" aria-label="Find">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+
+        <div class="popover-anchor">
+          <button id="btnAppearance" class="icon-btn" title="Theme & Typography" aria-label="Theme and Typography">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <div id="appearancePopover" class="popover appearance-popover hidden">
+            <div class="pref-section">
+              <label class="pref-label">Theme</label>
+              <div class="pref-pills" id="themePills">
+                <button type="button" data-theme-opt="system">System</button>
+                <button type="button" data-theme-opt="light">Light</button>
+                <button type="button" data-theme-opt="dark">Dark</button>
+                <button type="button" data-theme-opt="sepia">Sepia</button>
+              </div>
+            </div>
+            <div id="typographyPrefsGroup" class="typography-prefs-group">
+              <div class="pref-section">
+                <label class="pref-label">Font</label>
+                <div class="pref-pills" id="fontPills">
+                  <button type="button" data-font-opt="sans">Sans</button>
+                  <button type="button" data-font-opt="serif">Serif</button>
+                  <button type="button" data-font-opt="mono">Mono</button>
+                </div>
+              </div>
+              <div class="pref-section pref-row">
+                <label class="pref-label">Text Size</label>
+                <div class="stepper">
+                  <button id="btnFontMinus" type="button" title="Decrease font size (Ctrl+-)">A-</button>
+                  <span id="fontSizeValue">16px</span>
+                  <button id="btnFontPlus" type="button" title="Increase font size (Ctrl+=)">A+</button>
+                </div>
+              </div>
+              <div class="pref-section">
+                <label class="pref-label">Reading Width</label>
+                <div class="pref-pills" id="widthPills">
+                  <button type="button" data-width-opt="narrow">Narrow</button>
+                  <button type="button" data-width-opt="medium">Medium</button>
+                  <button type="button" data-width-opt="wide">Wide</button>
+                  <button type="button" data-width-opt="full">Full</button>
+                </div>
+              </div>
+            </div>
+            <div class="pref-section pref-divider">
+              <label class="pref-toggle-row pref-toggle-single" for="chkPdfReading">
+                <span>Enable PDF reading</span>
+                <input id="chkPdfReading" type="checkbox" checked />
+              </label>
+            </div>
+            <div class="pref-section pref-divider">
+              <label class="pref-toggle-row" for="chkAutoUpdate">
+                <span>Auto-check updates (24h)</span>
+                <input id="chkAutoUpdate" type="checkbox" checked />
+              </label>
+              <div class="pref-row">
+                <span id="appVersionLabel" class="version-label">v0.1.0</span>
+                <button id="btnCheckUpdates" class="btn btn-sm btn-ghost" type="button">Check Updates</button>
+              </div>
+            </div>
+            <div class="pref-section pref-divider">
+              <div class="pref-row">
+                <span class="pref-label">Windows Integration</span>
+                <span id="integrationStatusPill" class="status-pill status-muted">Not Set</span>
+              </div>
+              <div class="pref-row integration-popover-row">
+                <span id="integrationModeHint" class="version-label">Checking...</span>
+                <button id="btnManageIntegration" class="btn btn-sm btn-ghost" type="button">Manage...</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btnExportPdf" class="btn btn-primary" title="Export PDF (Ctrl+P)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+          <span>Export PDF</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Conflict Banner -->
+    <div id="conflictBanner" class="conflict-banner hidden" role="alert">
+      <div class="conflict-msg">
+        <strong>External change detected:</strong> The file on disk was modified while you have unsaved edits.
+      </div>
+      <div class="conflict-actions">
+        <button id="btnConflictReload" class="btn btn-sm btn-warning" type="button">Reload from Disk</button>
+        <button id="btnConflictKeep" class="btn btn-sm btn-ghost" type="button">Keep My Edits</button>
+      </div>
+    </div>
+
+    <!-- Find Bar -->
+    <div id="findBar" class="find-bar hidden" role="search">
+      <input id="findInput" type="text" placeholder="Find in document..." autocomplete="off" />
+      <span id="findCount" class="find-count">0 / 0</span>
+      <button id="btnFindPrev" class="icon-btn" type="button" title="Previous (Shift+Enter)">↑</button>
+      <button id="btnFindNext" class="icon-btn" type="button" title="Next (Enter)">↓</button>
+      <button id="btnFindClose" class="icon-btn" type="button" title="Close (Esc)">✕</button>
+    </div>
+
+    <!-- Main Workspace -->
+    <main id="workspace" class="workspace mode-read">
+      <aside id="tocSidebar" class="toc-sidebar">
+        <div class="sidebar-tabs" role="tablist">
+          <button id="tabBtnOutline" class="sidebar-tab active" data-side-tab="outline" role="tab">Outline</button>
+          <button id="tabBtnFiles" class="sidebar-tab" data-side-tab="files" role="tab">Files <span id="filesCountBadge" class="tab-badge hidden">0</span></button>
+        </div>
+
+        <div id="sidebarPanelOutline" class="sidebar-panel">
+          <nav id="tocList" class="toc-list" aria-label="Document outline">
+            <div class="toc-empty">No headings</div>
+          </nav>
+        </div>
+
+        <div id="sidebarPanelFiles" class="sidebar-panel hidden">
+          <div id="folderEmptyState" class="folder-empty-state">
+            <p id="folderEmptyText">Open a folder to browse all <code>.md</code> and <code>.pdf</code> files inside subfolders.</p>
+            <button id="btnSidebarOpenFolder" class="btn btn-sm btn-primary" type="button">Open Folder</button>
+          </div>
+          <div id="folderActiveState" class="folder-active-state hidden">
+            <div class="folder-bar">
+              <span id="folderRootLabel" class="folder-root-label" title=""></span>
+              <div class="folder-bar-actions">
+                <button id="btnRefreshFolder" class="icon-btn icon-btn-xs" type="button" title="Refresh folder">↻</button>
+                <button id="btnCloseFolder" class="icon-btn icon-btn-xs" type="button" title="Close folder">✕</button>
+              </div>
+            </div>
+            <div class="folder-filter-wrap">
+              <input id="folderFilterInput" type="text" placeholder="Filter .md / .pdf files..." autocomplete="off" />
+            </div>
+            <div id="folderTree" class="folder-tree" role="tree" aria-label="Workspace files"></div>
+          </div>
+        </div>
+      </aside>
+
+      <div id="sidebarResizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"></div>
+
+      <div id="splitContainer" class="split-container">
+        <section id="editorPane" class="editor-pane" aria-label="Markdown editor">
+          <div class="editor-statusbar">
+            <span>Quick Edit (Markdown)</span>
+            <span class="editor-hint">Ctrl+S to Save · Ctrl+E to Toggle</span>
+          </div>
+          <textarea id="editorTextarea" spellcheck="false" placeholder="# Write or edit Markdown..."></textarea>
+        </section>
+
+        <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical"></div>
+
+        <section id="readerPane" class="reader-pane" aria-label="Document reader">
+          <div id="welcomeView" class="welcome-view">
+            <div class="welcome-card">
+              <div class="welcome-logo" aria-hidden="true">
+                <svg viewBox="24 22 167 84" width="38" height="20" xmlns="http://www.w3.org/2000/svg">
+                  <path fill="currentColor" d="M30 98V30h20l20 25 20-25h20v68H90V59L70 84 50 59v39H30zm125 0-30-33h20V30h20v35h20l-30 33z"/>
+                </svg>
+              </div>
+              <h1>MD Reader</h1>
+              <p class="welcome-sub">Lightweight Rust Markdown reader with live auto-reload, quick edit, and clean PDF export.</p>
+              <div class="welcome-actions">
+                <button id="btnWelcomeOpen" class="btn btn-primary" type="button">Open File</button>
+                <button id="btnWelcomeFolder" class="btn btn-ghost" type="button">Open Folder</button>
+                <button id="btnWelcomeNew" class="btn btn-ghost" type="button">Quick Scratchpad</button>
+              </div>
+              <p id="welcomeDropHint" class="drop-hint">Or drag &amp; drop any <code>.md</code> or <code>.pdf</code> file or folder into this window</p>
+              <div id="welcomeRecentWrap" class="welcome-recent hidden">
+                <h2>Recent Files</h2>
+                <div id="welcomeRecentList" class="welcome-recent-list"></div>
+              </div>
+              <div class="shortcut-grid">
+                <div><kbd>Ctrl</kbd>+<kbd>O</kbd> Open</div>
+                <div><kbd>Ctrl</kbd>+<kbd>E</kbd> Split Edit</div>
+                <div><kbd>Ctrl</kbd>+<kbd>S</kbd> Save</div>
+                <div><kbd>Ctrl</kbd>+<kbd>P</kbd> Export PDF</div>
+                <div><kbd>Ctrl</kbd>+<kbd>F</kbd> Find</div>
+                <div><kbd>Ctrl</kbd>+<kbd>\</kbd> Outline</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="docContainer" class="doc-container hidden">
+            <div id="frontmatterBar" class="frontmatter-bar hidden"></div>
+            <article id="markdownBody" class="markdown-body"></article>
+          </div>
+
+          <div id="pdfContainer" class="pdf-container hidden"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Print Options Modal -->
+    <div id="printModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="printModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="printModalTitle">Export to PDF</h2>
+          <button id="btnClosePrintModal" class="icon-btn" type="button">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <label class="form-field">
+              <span>Paper Size</span>
+              <select id="pdfPaperSize">
+                <option value="a4">A4 (210 × 297 mm)</option>
+                <option value="letter">Letter (8.5 × 11 in)</option>
+                <option value="legal">Legal (8.5 × 14 in)</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Orientation</span>
+              <select id="pdfOrientation">
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Margins</span>
+              <select id="pdfMargins">
+                <option value="normal">Normal (18 mm)</option>
+                <option value="narrow">Narrow (10 mm)</option>
+                <option value="wide">Wide (25 mm)</option>
+                <option value="minimal">Minimal (6 mm)</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Scale</span>
+              <select id="pdfScale">
+                <option value="pct100">100%</option>
+                <option value="pct90">90%</option>
+                <option value="pct80">80%</option>
+                <option value="fit">Fit Wide Content (85%)</option>
+              </select>
+            </label>
+          </div>
+          <label class="checkbox-row">
+            <input id="pdfHeaderFooter" type="checkbox" checked />
+            <span>Show header title &amp; page numbers</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="pdfMatchTheme" type="checkbox" />
+            <span>Match current screen theme (default: clean light paper)</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button id="btnCancelPdf" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="btnConfirmPdf" class="btn btn-primary" type="button">Save PDF...</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unsaved Changes Modal -->
+    <div id="dirtyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dirtyModalTitle">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h2 id="dirtyModalTitle">Unsaved Edits</h2>
+        </div>
+        <div class="modal-body">
+          <p>You have unsaved edits in Quick Edit mode. Save changes before continuing?</p>
+        </div>
+        <div class="modal-footer">
+          <button id="btnDirtyCancel" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="btnDirtyDiscard" class="btn btn-danger" type="button">Discard</button>
+          <button id="btnDirtySave" class="btn btn-primary" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Update Info / What's New Modal -->
+    <div id="updateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div class="update-header-title">
+            <h2 id="updateModalTitle">Update Available</h2>
+            <span id="updatePrereleasePill" class="update-pre-pill hidden">Pre-release</span>
+          </div>
+          <button id="btnCloseUpdateModal" class="icon-btn" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body update-modal-body">
+          <div class="update-meta-bar">
+            <div class="update-version-compare">
+              <span id="updateCurrentVer" class="version-chip">v0.1.0</span>
+              <span class="update-arrow" aria-hidden="true">→</span>
+              <span id="updateLatestVer" class="version-chip version-chip-new">v0.2.0</span>
+            </div>
+            <span id="updatePublishedAt" class="update-date"></span>
+          </div>
+
+          <div id="updateNotesBody" class="update-notes-body markdown-body"></div>
+
+          <div id="updateAssetsSection" class="update-assets-section hidden">
+            <div class="update-assets-label">Direct Downloads</div>
+            <div class="update-assets-grid">
+              <button id="btnDownloadInstaller" class="btn btn-primary update-asset-btn hidden" type="button">
+                <span>Download Installer (.exe)</span>
+                <span id="installerSizeLabel" class="asset-size"></span>
+              </button>
+              <button id="btnDownloadPortable" class="btn btn-ghost update-asset-btn hidden" type="button">
+                <span>Download Portable (.zip)</span>
+                <span id="portableSizeLabel" class="asset-size"></span>
+              </button>
+              <button id="btnDownloadChecksums" class="btn btn-ghost update-asset-btn hidden" type="button">
+                <span>SHA256SUMS.txt</span>
+                <span id="checksumsSizeLabel" class="asset-size"></span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer update-modal-footer">
+          <button id="btnSkipUpdate" class="btn btn-ghost" type="button">Skip This Version</button>
+          <div class="update-footer-right">
+            <button id="btnOpenReleasePage" class="btn btn-ghost" type="button">Open on GitHub</button>
+            <button id="btnCloseUpdateFooter" class="btn btn-ghost" type="button">Later</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- First-Run Portable Integration Onboarding Modal -->
+    <div id="firstRunIntegrationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="firstRunIntTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="update-header-title">
+            <h2 id="firstRunIntTitle">Set Up Windows Integration?</h2>
+            <span class="status-pill status-accent">Portable</span>
+          </div>
+          <button id="btnCloseFirstRunInt" class="icon-btn" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body integration-modal-body">
+          <p class="integration-lead">
+            You're running <strong>MD Reader</strong> in Portable mode. Without installing anything, you can register it for:
+          </p>
+          <ul class="integration-feature-list">
+            <li>Opening <code>.md</code>, <code>.markdown</code>, and <code>.mdown</code> files by default</li>
+            <li>Windows <strong>Open With</strong> &amp; Folder right-click menu</li>
+            <li>Windows 11 top-level Explorer context menu (when bundled)</li>
+          </ul>
+          <p class="integration-note">
+            You can change or remove all entries anytime via <strong>Settings → Windows Integration</strong>.
+          </p>
+        </div>
+        <div class="modal-footer update-modal-footer">
+          <button id="btnFirstRunDontAsk" class="btn btn-ghost" type="button">Don't Ask Again</button>
+          <div class="update-footer-right">
+            <button id="btnFirstRunLater" class="btn btn-ghost" type="button">Later</button>
+            <button id="btnFirstRunSetup" class="btn btn-primary" type="button">Set Up Integration...</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Windows Integration Modal -->
+    <div id="integrationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="integrationModalTitle">
+      <div class="modal-card modal-md">
+        <div class="modal-header">
+          <div class="update-header-title">
+            <h2 id="integrationModalTitle">Windows Integration</h2>
+            <span id="intModalModeBadge" class="status-pill status-accent">Portable</span>
+          </div>
+          <button id="btnCloseIntModal" class="icon-btn" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body integration-modal-body">
+          <div class="int-status-card">
+            <div class="int-status-row">
+              <span class="int-status-label">Current Status</span>
+              <span id="intModalStatusPill" class="status-pill status-muted">Not Set</span>
+            </div>
+            <div class="int-path-row">
+              <span class="int-path-label">This app:</span>
+              <code id="intCurrentExePath" class="int-path-code"></code>
+            </div>
+            <div id="intOtherPathRow" class="int-path-row hidden">
+              <span class="int-path-label">Registered to:</span>
+              <code id="intRegisteredExePath" class="int-path-code"></code>
+            </div>
+          </div>
+
+          <div id="intUserChoiceAlert" class="int-alert int-alert-warn hidden" role="alert">
+            <div class="int-alert-text">
+              <strong>Windows Default App override:</strong> Windows locks <code>.md</code> to <span id="intUserChoiceOwner">another app</span>. To make MD Reader the active handler, select it in Windows Default Apps.
+            </div>
+            <button id="btnOpenDefaultApps" class="btn btn-sm btn-warning" type="button">Open Windows Default Apps</button>
+          </div>
+
+          <div class="int-toggles">
+            <label class="int-toggle-card" for="chkIntDefaultMd">
+              <input id="chkIntDefaultMd" type="checkbox" />
+              <div class="int-toggle-text">
+                <div class="int-toggle-title">Set as default app &amp; file icon for <code>.md</code>, <code>.markdown</code>, <code>.mdown</code></div>
+                <div class="int-toggle-desc">Writes per-user HKCU defaults (no Admin/UAC required).</div>
+              </div>
+            </label>
+
+            <label class="int-toggle-card" for="chkIntOpenWithFolder">
+              <input id="chkIntOpenWithFolder" type="checkbox" />
+              <div class="int-toggle-text">
+                <div class="int-toggle-title">Register Open-With &amp; Folder right-click menu</div>
+                <div class="int-toggle-desc">Adds MD Reader to "Open with", Default Apps, and folder context menus (under "Show more options" on Win11). No Admin/UAC required.</div>
+              </div>
+            </label>
+
+            <label id="intWin11Card" class="int-toggle-card" for="chkIntWin11Menu">
+              <input id="chkIntWin11Menu" type="checkbox" />
+              <div class="int-toggle-text">
+                <div class="int-toggle-title">Add "Open with MD Reader" to Windows 11 top-level Explorer menu</div>
+                <div id="intWin11Desc" class="int-toggle-desc">Uses the companion Sparse MSIX bundle beside this app. Shows a one-time UAC prompt to trust the local certificate.</div>
+              </div>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer update-modal-footer">
+          <button id="btnIntUnregisterAll" class="btn btn-danger" type="button" title="Remove all MD Reader Windows associations and context menus">Unregister All</button>
+          <div class="update-footer-right">
+            <button id="btnIntClose" class="btn btn-ghost" type="button">Close</button>
+            <button id="btnIntApply" class="btn btn-primary" type="button">Apply</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Host -->
+    <div id="toastHost" class="toast-host" aria-live="polite"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

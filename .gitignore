@@ -1,0 +1,18 @@
+# Rust build outputs & local packaging artifacts
+/target/
+/shell-ext/target/
+/dist/
+**/*.rs.bk
+*.pdb
+*.log
+
+# Temporary test outputs
+samples/*-out.pdf
+samples/*-verified.pdf
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

@@ -1,0 +1,29 @@
+[package]
+name = "md_shell_ext"
+version = "0.1.0"
+edition = "2024"
+description = "Windows 11 IExplorerCommand shell extension for MD Reader"
+license = "MIT"
+repository = "https://github.com/miqbalfr12/md-reader"
+
+[lib]
+name = "md_shell_ext"
+crate-type = ["cdylib"]
+
+[dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+windows-core = "0.62"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
