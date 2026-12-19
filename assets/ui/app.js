@@ -11,16 +11,49 @@
   const PDF_ICON_SVG =
     '<svg fill="#D40F13" viewBox="-2.4 -2.4 28.8 28.8" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g><path d="M11,20H7v-8h4c1.6,0,3,1.5,3,3.2v1.6C14,18.5,12.6,20,11,20z M9,18h2c0.5,0,1-0.6,1-1.2v-1.6c0-0.6-0.5-1.2-1-1.2H9V18z M2,20H0v-8h3c1.7,0,3,1.3,3,3s-1.3,3-3,3H2V20z M2,16h1c0.6,0,1-0.4,1-1s-0.4-1-1-1H2V16z"></path><rect x="15" y="12" width="6" height="2"></rect><rect x="15" y="12" width="2" height="8"></rect><rect x="15" y="16" width="5" height="2"></rect><polygon points="24,24 4,24 4,22 22,22 22,6.4 17.6,2 6,2 6,9 4,9 4,0 18.4,0 24,5.6"></polygon><polygon points="23,8 16,8 16,2 18,2 18,6 23,6"></polygon></g></svg>';
 
+  const IMAGE_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+
+  const AUDIO_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+
+  const VIDEO_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><polygon points="10 9 16 12 10 15 10 9"/></svg>';
+
   function isPdfPath(pathOrName) {
     return /\.pdf$/i.test((pathOrName || "").trim());
   }
 
+  function getMediaKindFromPath(pathOrName) {
+    const clean = (pathOrName || "").trim();
+    if (/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(clean)) return "image";
+    if (/\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(clean)) return "audio";
+    if (/\.(mp4|webm|mkv|mov)$/i.test(clean)) return "video";
+    return null;
+  }
+
   function createFileTypeIcon(pathOrName) {
     const span = document.createElement("span");
-    const pdf = isPdfPath(pathOrName);
-    span.className = `file-type-icon ${pdf ? "is-pdf" : "is-md"}`;
     span.setAttribute("aria-hidden", "true");
-    span.innerHTML = pdf ? PDF_ICON_SVG : MD_ICON_SVG;
+    if (isPdfPath(pathOrName)) {
+      span.className = "file-type-icon is-pdf";
+      span.innerHTML = PDF_ICON_SVG;
+      return span;
+    }
+    const mediaKind = getMediaKindFromPath(pathOrName);
+    if (mediaKind === "image") {
+      span.className = "file-type-icon is-image";
+      span.innerHTML = IMAGE_ICON_SVG;
+    } else if (mediaKind === "audio") {
+      span.className = "file-type-icon is-audio";
+      span.innerHTML = AUDIO_ICON_SVG;
+    } else if (mediaKind === "video") {
+      span.className = "file-type-icon is-video";
+      span.innerHTML = VIDEO_ICON_SVG;
+    } else {
+      span.className = "file-type-icon is-md";
+      span.innerHTML = MD_ICON_SVG;
+    }
     return span;
   }
 
@@ -30,6 +63,12 @@
     typography: { font_family: "sans", font_size: 16, reading_width: "medium" },
     tocVisible: true,
     sidebarWidth: 245,
+    mediaPanelWidth: 380,
+    mediaOpen: false,
+    mediaKind: "",
+    mediaPath: "",
+    mediaZoomMode: "fit",
+    mediaZoom: 1,
     printPresets: {
       paper_size: "a4",
       orientation: "portrait",
@@ -134,6 +173,18 @@
     frontmatterBar: document.getElementById("frontmatterBar"),
     markdownBody: document.getElementById("markdownBody"),
     pdfContainer: document.getElementById("pdfContainer"),
+    mediaResizer: document.getElementById("mediaResizer"),
+    mediaPanel: document.getElementById("mediaPanel"),
+    mediaTypeIcon: document.getElementById("mediaTypeIcon"),
+    mediaFileName: document.getElementById("mediaFileName"),
+    btnCloseMedia: document.getElementById("btnCloseMedia"),
+    mediaImageToolbar: document.getElementById("mediaImageToolbar"),
+    btnMediaZoomOut: document.getElementById("btnMediaZoomOut"),
+    mediaZoomLabel: document.getElementById("mediaZoomLabel"),
+    btnMediaZoomIn: document.getElementById("btnMediaZoomIn"),
+    btnMediaFit: document.getElementById("btnMediaFit"),
+    btnMediaReset: document.getElementById("btnMediaReset"),
+    mediaViewport: document.getElementById("mediaViewport"),
     printModal: document.getElementById("printModal"),
     btnClosePrintModal: document.getElementById("btnClosePrintModal"),
     btnCancelPdf: document.getElementById("btnCancelPdf"),
@@ -219,6 +270,9 @@
 
     els.tocSidebar.classList.toggle("collapsed", !state.tocVisible);
     els.tocSidebar.style.width = `${clampSidebarWidth(state.sidebarWidth)}px`;
+    if (els.mediaPanel) {
+      els.mediaPanel.style.width = `${clampMediaPanelWidth(state.mediaPanelWidth)}px`;
+    }
 
     document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeOpt === state.theme);
@@ -243,6 +297,7 @@
       typography: state.typography,
       toc_visible: state.tocVisible,
       sidebar_width: state.sidebarWidth,
+      media_panel_width: state.mediaPanelWidth,
     });
   }
 
@@ -250,6 +305,12 @@
     const workspaceWidth = els.workspace?.getBoundingClientRect().width || window.innerWidth || 1200;
     const maxAllowed = Math.max(240, Math.min(640, Math.floor(workspaceWidth - 280)));
     return Math.max(180, Math.min(maxAllowed, Math.round(px)));
+  }
+
+  function clampMediaPanelWidth(px) {
+    const splitWidth = document.getElementById("splitContainer")?.getBoundingClientRect().width || window.innerWidth || 1200;
+    const maxAllowed = Math.max(260, Math.min(720, Math.floor(splitWidth - 260)));
+    return Math.max(240, Math.min(maxAllowed, Math.round(px)));
   }
 
   function updateDocTypeBadgeIcon(kind) {
@@ -286,8 +347,8 @@
       ? "Open a folder to browse all <code>.md</code> and <code>.pdf</code> files inside subfolders."
       : "Open a folder to browse all <code>.md</code> files inside subfolders.";
     els.folderFilterInput.placeholder = enabled
-      ? "Filter .md / .pdf files..."
-      : "Filter .md files...";
+      ? "Filter .md / .pdf / media..."
+      : "Filter .md / media...";
     els.btnWelcomeOpen.textContent = enabled ? "Open File" : "Open Markdown File";
     els.welcomeDropHint.innerHTML = enabled
       ? "Or drag &amp; drop any <code>.md</code> or <code>.pdf</code> file or folder into this window"
@@ -750,8 +811,8 @@
       const empty = document.createElement("div");
       empty.className = "toc-empty";
       empty.textContent = state.pdfReadingEnabled
-        ? "No .md or .pdf files found in this folder."
-        : "No .md files found in this folder.";
+        ? "No .md, .pdf, or media files found in this folder."
+        : "No .md or media files found in this folder.";
       els.folderTree.appendChild(empty);
       return;
     }
@@ -800,9 +861,12 @@
           }
           const row = document.createElement("button");
           row.type = "button";
+          const mediaKind = getMediaKindFromPath(node.name);
           const isCurrent = state.currentFilePath &&
             state.currentFilePath.toLowerCase() === node.path.toLowerCase();
-          row.className = `tree-row${isCurrent ? " active" : ""}`;
+          const isCurrentMedia = state.mediaOpen && state.mediaPath &&
+            state.mediaPath.toLowerCase() === node.path.toLowerCase();
+          row.className = `tree-row${isCurrent || isCurrentMedia ? " active" : ""}`;
           row.style.paddingLeft = `${20 + depth * 14}px`;
           row.title = node.path;
 
@@ -814,7 +878,11 @@
           row.appendChild(icon);
           row.appendChild(label);
           row.addEventListener("click", () => {
-            postIpc({ cmd: "open_path", path: node.path });
+            if (mediaKind) {
+              postIpc({ cmd: "open_media", path: node.path });
+            } else {
+              postIpc({ cmd: "open_path", path: node.path });
+            }
           });
           els.folderTree.appendChild(row);
           renderedCount++;
@@ -828,8 +896,8 @@
       const empty = document.createElement("div");
       empty.className = "toc-empty";
       empty.textContent = state.pdfReadingEnabled
-        ? "No matching .md or .pdf files"
-        : "No matching .md files";
+        ? "No matching .md, .pdf, or media files"
+        : "No matching .md or media files";
       els.folderTree.appendChild(empty);
     }
   }
@@ -864,6 +932,21 @@
         }
       }
       return;
+    }
+
+    const clickedImg = e.target.closest("img");
+    if (clickedImg) {
+      const parentLink = clickedImg.closest("a");
+      const linkHref = parentLink ? (parentLink.getAttribute("href") || "").trim() : "";
+      const isLocalImageLink =
+        parentLink &&
+        getMediaKindFromPath(linkHref) === "image" &&
+        !/^(https?|mailto|tel):/i.test(linkHref);
+      if (!parentLink || (!isLocalImageLink && getMediaKindFromPath(linkHref) === "image")) {
+        e.preventDefault();
+        openInlineImageInMediaPanel(clickedImg);
+        return;
+      }
     }
 
     const link = e.target.closest("a");
@@ -1006,6 +1089,247 @@
     }
   });
 
+  /* Right-Side Media Panel */
+  function extractLocalPathFromAppUrl(rawSrc) {
+    try {
+      const parsed = new URL(rawSrc, window.location.origin);
+      if (parsed.pathname === "/__local" || parsed.pathname === "/__media") {
+        return parsed.searchParams.get("path") || "";
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+    return "";
+  }
+
+  function inferImageName(imgEl, localPath) {
+    if (localPath) {
+      const parts = localPath.split(/[/\\]/);
+      const tail = parts.pop();
+      if (tail) return tail;
+    }
+    const alt = (imgEl.getAttribute("alt") || "").trim();
+    if (alt) return alt;
+    try {
+      const parsed = new URL(imgEl.src, window.location.origin);
+      const seg = parsed.pathname.split("/").filter(Boolean).pop();
+      if (seg) return decodeURIComponent(seg);
+    } catch {
+      // Ignore
+    }
+    return "Image";
+  }
+
+  function openInlineImageInMediaPanel(imgEl) {
+    const rawSrc = imgEl.getAttribute("src") || imgEl.src || "";
+    if (!rawSrc) return;
+    const localPath = extractLocalPathFromAppUrl(rawSrc);
+    if (localPath) {
+      postIpc({ cmd: "open_media", path: localPath });
+      return;
+    }
+    openMediaPanel({
+      kind: "image",
+      url: imgEl.src || rawSrc,
+      fileName: inferImageName(imgEl, ""),
+      path: imgEl.src || rawSrc,
+    });
+  }
+
+  function stopActiveMediaPlayback() {
+    els.mediaViewport.querySelectorAll("audio, video").forEach((el) => {
+      try {
+        el.pause();
+        el.removeAttribute("src");
+        el.load();
+      } catch {
+        // Ignore teardown errors
+      }
+    });
+  }
+
+  function setMediaHeaderIcon(kind) {
+    if (kind === "audio") {
+      els.mediaTypeIcon.className = "file-type-icon is-audio";
+      els.mediaTypeIcon.innerHTML = AUDIO_ICON_SVG;
+    } else if (kind === "video") {
+      els.mediaTypeIcon.className = "file-type-icon is-video";
+      els.mediaTypeIcon.innerHTML = VIDEO_ICON_SVG;
+    } else {
+      els.mediaTypeIcon.className = "file-type-icon is-image";
+      els.mediaTypeIcon.innerHTML = IMAGE_ICON_SVG;
+    }
+  }
+
+  function applyImageZoom() {
+    const img = els.mediaViewport.querySelector(".media-image-preview");
+    if (!img) return;
+
+    const isFit = state.mediaZoomMode === "fit";
+    els.mediaViewport.classList.toggle("is-zoomed", !isFit);
+    els.btnMediaFit.classList.toggle("active", isFit);
+    els.btnMediaReset.classList.toggle("active", !isFit && Math.abs(state.mediaZoom - 1) < 0.01);
+
+    if (isFit) {
+      img.style.maxWidth = "100%";
+      img.style.maxHeight = "100%";
+      img.style.width = "auto";
+      img.style.height = "auto";
+      els.mediaZoomLabel.textContent = "Fit";
+    } else {
+      img.style.maxWidth = "none";
+      img.style.maxHeight = "none";
+      const baseWidth = img.naturalWidth > 0 ? img.naturalWidth : 480;
+      img.style.width = `${Math.max(24, Math.round(baseWidth * state.mediaZoom))}px`;
+      img.style.height = "auto";
+      els.mediaZoomLabel.textContent = `${Math.round(state.mediaZoom * 100)}%`;
+    }
+  }
+
+  function setImageFit() {
+    state.mediaZoomMode = "fit";
+    state.mediaZoom = 1;
+    applyImageZoom();
+  }
+
+  function setImageReset() {
+    state.mediaZoomMode = "manual";
+    state.mediaZoom = 1;
+    applyImageZoom();
+  }
+
+  function stepImageZoom(factor) {
+    const img = els.mediaViewport.querySelector(".media-image-preview");
+    if (!img) return;
+    let current = state.mediaZoom;
+    if (state.mediaZoomMode === "fit") {
+      if (img.naturalWidth > 0 && img.clientWidth > 0) {
+        current = img.clientWidth / img.naturalWidth;
+      } else {
+        current = 1;
+      }
+    }
+    state.mediaZoomMode = "manual";
+    state.mediaZoom = Math.max(0.1, Math.min(8, current * factor));
+    applyImageZoom();
+  }
+
+  function renderMediaError(message) {
+    els.mediaViewport.innerHTML = "";
+    const msg = document.createElement("div");
+    msg.className = "media-error-msg";
+    msg.textContent = message;
+    els.mediaViewport.appendChild(msg);
+  }
+
+  function openMediaPanel({ kind, url, fileName, path }) {
+    stopActiveMediaPlayback();
+    state.mediaOpen = true;
+    state.mediaKind = kind;
+    state.mediaPath = path || "";
+
+    els.mediaPanel.style.width = `${clampMediaPanelWidth(state.mediaPanelWidth)}px`;
+    els.mediaPanel.classList.remove("hidden");
+    els.mediaResizer.classList.remove("hidden");
+    setMediaHeaderIcon(kind);
+    els.mediaFileName.textContent = fileName || "Media";
+    els.mediaFileName.title = path || fileName || "";
+
+    els.mediaViewport.innerHTML = "";
+    els.mediaViewport.classList.remove("is-zoomed");
+
+    if (kind === "image") {
+      els.mediaImageToolbar.classList.remove("hidden");
+      const img = document.createElement("img");
+      img.className = "media-image-preview";
+      img.alt = fileName || "Image preview";
+      img.src = url;
+      img.draggable = false;
+      img.addEventListener("dblclick", () => {
+        if (state.mediaZoomMode === "fit") {
+          setImageReset();
+        } else {
+          setImageFit();
+        }
+      });
+      img.addEventListener("error", () => {
+        renderMediaError("Unable to display this image in WebView2.");
+      });
+      els.mediaViewport.appendChild(img);
+      setImageFit();
+    } else if (kind === "audio") {
+      els.mediaImageToolbar.classList.add("hidden");
+      const stage = document.createElement("div");
+      stage.className = "media-audio-stage";
+
+      const badge = document.createElement("div");
+      badge.className = "media-audio-badge";
+      badge.innerHTML = AUDIO_ICON_SVG;
+
+      const title = document.createElement("div");
+      title.className = "media-audio-title";
+      title.textContent = fileName || "Audio";
+
+      const audio = document.createElement("audio");
+      audio.className = "media-audio-player";
+      audio.controls = true;
+      audio.autoplay = true;
+      audio.preload = "metadata";
+      audio.src = url;
+      audio.addEventListener("error", () => {
+        renderMediaError("Unable to play this audio format in WebView2.");
+      });
+
+      stage.appendChild(badge);
+      stage.appendChild(title);
+      stage.appendChild(audio);
+      els.mediaViewport.appendChild(stage);
+    } else if (kind === "video") {
+      els.mediaImageToolbar.classList.add("hidden");
+      const video = document.createElement("video");
+      video.className = "media-video-player";
+      video.controls = true;
+      video.autoplay = true;
+      video.preload = "metadata";
+      video.src = url;
+      video.addEventListener("error", () => {
+        renderMediaError("Unable to play this video format/codec in WebView2.");
+      });
+      els.mediaViewport.appendChild(video);
+    }
+
+    if (state.folderTree) renderFolderTree();
+  }
+
+  function closeMediaPanel() {
+    if (!state.mediaOpen) return;
+    stopActiveMediaPlayback();
+    state.mediaOpen = false;
+    state.mediaKind = "";
+    state.mediaPath = "";
+    els.mediaViewport.innerHTML = "";
+    els.mediaViewport.classList.remove("is-zoomed");
+    els.mediaImageToolbar.classList.add("hidden");
+    els.mediaPanel.classList.add("hidden");
+    els.mediaResizer.classList.add("hidden");
+    postIpc({ cmd: "close_media" });
+    if (state.folderTree) renderFolderTree();
+  }
+
+  els.btnCloseMedia.addEventListener("click", closeMediaPanel);
+  els.btnMediaZoomIn.addEventListener("click", () => stepImageZoom(1.25));
+  els.btnMediaZoomOut.addEventListener("click", () => stepImageZoom(0.8));
+  els.btnMediaFit.addEventListener("click", setImageFit);
+  els.btnMediaReset.addEventListener("click", setImageReset);
+  els.mediaViewport.addEventListener("wheel", (e) => {
+    if (!state.mediaOpen || state.mediaKind !== "image") return;
+    if (!e.ctrlKey && state.mediaZoomMode === "fit") {
+      // Allow wheel zoom directly on image preview when user scrolls over it
+    }
+    e.preventDefault();
+    stepImageZoom(e.deltaY < 0 ? 1.15 : 1 / 1.15);
+  }, { passive: false });
+
   /* Sidebar Resizer */
   let sidebarResizing = false;
   els.sidebarResizer.addEventListener("mousedown", (e) => {
@@ -1027,12 +1351,34 @@
     els.splitResizer.classList.add("dragging");
     document.body.classList.add("resizing-col");
   });
+
+  /* Media Panel Resizer */
+  let mediaResizing = false;
+  els.mediaResizer.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    mediaResizing = true;
+    els.mediaResizer.classList.add("dragging");
+    document.body.classList.add("resizing-col");
+  });
+  els.mediaResizer.addEventListener("dblclick", () => {
+    state.mediaPanelWidth = 380;
+    els.mediaPanel.style.width = "380px";
+    syncPrefs();
+  });
+
   window.addEventListener("mousemove", (e) => {
     if (sidebarResizing) {
       const rect = els.workspace.getBoundingClientRect();
       const width = clampSidebarWidth(e.clientX - rect.left);
       state.sidebarWidth = width;
       els.tocSidebar.style.width = `${width}px`;
+      return;
+    }
+    if (mediaResizing) {
+      const rect = document.getElementById("splitContainer").getBoundingClientRect();
+      const width = clampMediaPanelWidth(rect.right - e.clientX);
+      state.mediaPanelWidth = width;
+      els.mediaPanel.style.width = `${width}px`;
       return;
     }
     if (!resizing) return;
@@ -1048,6 +1394,12 @@
       document.body.classList.remove("resizing-col");
       syncPrefs();
     }
+    if (mediaResizing) {
+      mediaResizing = false;
+      els.mediaResizer.classList.remove("dragging");
+      document.body.classList.remove("resizing-col");
+      syncPrefs();
+    }
     if (!resizing) return;
     resizing = false;
     els.splitResizer.classList.remove("dragging");
@@ -1056,6 +1408,9 @@
   window.addEventListener("resize", () => {
     if (state.tocVisible) {
       els.tocSidebar.style.width = `${clampSidebarWidth(state.sidebarWidth)}px`;
+    }
+    if (state.mediaOpen) {
+      els.mediaPanel.style.width = `${clampMediaPanelWidth(state.mediaPanelWidth)}px`;
     }
   });
 
@@ -1349,6 +1704,21 @@
         }
       }
       return;
+    }
+
+    const clickedImg = e.target.closest("img");
+    if (clickedImg) {
+      const parentLink = clickedImg.closest("a");
+      const linkHref = parentLink ? (parentLink.getAttribute("href") || "").trim() : "";
+      const isLocalImageLink =
+        parentLink &&
+        getMediaKindFromPath(linkHref) === "image" &&
+        !/^(https?|mailto|tel):/i.test(linkHref);
+      if (!parentLink || (!isLocalImageLink && getMediaKindFromPath(linkHref) === "image")) {
+        e.preventDefault();
+        openInlineImageInMediaPanel(clickedImg);
+        return;
+      }
     }
 
     const link = e.target.closest("a");
@@ -1656,12 +2026,21 @@
   window.addEventListener("keydown", (e) => {
     if (!e.ctrlKey && !e.metaKey) {
       if (e.key === "Escape") {
+        const hadFind = !els.findBar.classList.contains("hidden");
+        const hadModal =
+          !els.printModal.classList.contains("hidden") ||
+          !els.updateModal.classList.contains("hidden") ||
+          !els.firstRunIntegrationModal.classList.contains("hidden") ||
+          !els.integrationModal.classList.contains("hidden");
         closePopovers();
         closePrintModal();
         closeUpdateModal();
         closeFirstRunIntegrationModal(false);
         closeIntegrationModal();
-        if (!els.findBar.classList.contains("hidden")) closeFindBar();
+        if (hadFind) closeFindBar();
+        if (!hadModal && !hadFind && state.mediaOpen) {
+          closeMediaPanel();
+        }
       }
       return;
     }
@@ -1733,6 +2112,7 @@
         state.typography = s.typography || state.typography;
         state.tocVisible = s.toc_visible !== false;
         state.sidebarWidth = clampSidebarWidth(s.sidebar_width || 245);
+        state.mediaPanelWidth = clampMediaPanelWidth(s.media_panel_width || 380);
         state.printPresets = s.print_presets || state.printPresets;
         state.autoCheckUpdates = s.auto_check_updates !== false;
         state.pdfReadingEnabled = s.pdf_reading_enabled !== false;
@@ -1777,6 +2157,15 @@
           mountPdfIframe(msg.url);
           showToast("Reloaded updated PDF from disk.");
         }
+        break;
+      }
+      case "media_loaded": {
+        openMediaPanel({
+          kind: msg.kind,
+          url: msg.url,
+          fileName: msg.file_name,
+          path: msg.path,
+        });
         break;
       }
       case "pdf_blocked_disabled": {

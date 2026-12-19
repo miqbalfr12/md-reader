@@ -50,8 +50,39 @@ pub fn is_pdf_file(path: &Path) -> bool {
     ext.eq_ignore_ascii_case("pdf")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaKind {
+    Image,
+    Audio,
+    Video,
+}
+
+impl MediaKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Audio => "audio",
+            Self::Video => "video",
+        }
+    }
+}
+
+pub fn media_kind(path: &Path) -> Option<MediaKind> {
+    let ext = path.extension().and_then(|s| s.to_str())?;
+    match ext.to_ascii_lowercase().as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" => Some(MediaKind::Image),
+        "mp3" | "wav" | "ogg" | "m4a" | "aac" | "flac" | "opus" => Some(MediaKind::Audio),
+        "mp4" | "webm" | "mkv" | "mov" => Some(MediaKind::Video),
+        _ => None,
+    }
+}
+
+pub fn is_media_file(path: &Path) -> bool {
+    media_kind(path).is_some()
+}
+
 fn is_supported_folder_file(path: &Path, include_pdf: bool) -> bool {
-    is_markdown_file(path) || (include_pdf && is_pdf_file(path))
+    is_markdown_file(path) || is_media_file(path) || (include_pdf && is_pdf_file(path))
 }
 
 pub fn should_skip_dir_name(name: &str) -> bool {
@@ -232,6 +263,51 @@ mod tests {
         assert_eq!(paths_without_pdf.len(), 2);
         assert_eq!(without_pdf.children[0].name, "T1-A.md");
         assert_eq!(without_pdf.children[1].name, "T1-B.md");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn classifies_supported_media_extensions_and_scans_media_in_folders() {
+        for ext in ["png", "JPG", "jpeg", "gif", "webp", "svg", "bmp", "ico"] {
+            assert_eq!(
+                media_kind(Path::new(&format!("sample.{ext}"))),
+                Some(MediaKind::Image)
+            );
+        }
+        for ext in ["mp3", "WAV", "ogg", "m4a", "aac", "flac", "opus"] {
+            assert_eq!(
+                media_kind(Path::new(&format!("sample.{ext}"))),
+                Some(MediaKind::Audio)
+            );
+        }
+        for ext in ["mp4", "WEBM", "mkv", "mov"] {
+            assert_eq!(
+                media_kind(Path::new(&format!("sample.{ext}"))),
+                Some(MediaKind::Video)
+            );
+        }
+        assert_eq!(media_kind(Path::new("readme.md")), None);
+        assert_eq!(media_kind(Path::new("archive.zip")), None);
+
+        let base = std::env::temp_dir().join("md_reader_folder_media_scan_test");
+        let _ = fs::remove_dir_all(&base);
+
+        fs::create_dir_all(base.join("media_only")).unwrap();
+        fs::create_dir_all(base.join("ignored_only")).unwrap();
+        fs::write(base.join("notes.md"), "# Notes").unwrap();
+        fs::write(base.join("cover.png"), b"png").unwrap();
+        fs::write(base.join("media_only/clip.mp3"), b"mp3").unwrap();
+        fs::write(base.join("media_only/demo.mp4"), b"mp4").unwrap();
+        fs::write(base.join("ignored_only/raw.bin"), b"bin").unwrap();
+
+        let tree = scan_folder_tree(&base, false);
+        let paths = collect_markdown_paths(&tree);
+        assert_eq!(paths.len(), 4);
+        assert_eq!(tree.children.len(), 3);
+        assert_eq!(tree.children[0].name, "media_only");
+        assert_eq!(tree.children[1].name, "cover.png");
+        assert_eq!(tree.children[2].name, "notes.md");
 
         let _ = fs::remove_dir_all(&base);
     }

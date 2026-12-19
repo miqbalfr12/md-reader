@@ -1,6 +1,6 @@
 use crate::app_state::clean_canonical_path;
 use crate::events::AppEvent;
-use crate::folder::{is_markdown_file, is_pdf_file, should_skip_dir_name};
+use crate::folder::{is_markdown_file, is_media_file, is_pdf_file, should_skip_dir_name};
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer};
 use std::fs;
@@ -111,6 +111,7 @@ impl FileWatcher {
                             return false;
                         }
                         is_markdown_file(&ev.path)
+                            || is_media_file(&ev.path)
                             || is_pdf_file(&ev.path)
                             || ev.path.extension().is_none()
                     }),

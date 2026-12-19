@@ -6,6 +6,9 @@ const MAX_RECENT_FILES: usize = 15;
 pub const DEFAULT_SIDEBAR_WIDTH: u16 = 245;
 pub const MIN_SIDEBAR_WIDTH: u16 = 180;
 pub const MAX_SIDEBAR_WIDTH: u16 = 640;
+pub const DEFAULT_MEDIA_PANEL_WIDTH: u16 = 380;
+pub const MIN_MEDIA_PANEL_WIDTH: u16 = 240;
+pub const MAX_MEDIA_PANEL_WIDTH: u16 = 720;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -136,6 +139,14 @@ pub fn clamp_sidebar_width(width: u16) -> u16 {
     width.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
 }
 
+fn default_media_panel_width() -> u16 {
+    DEFAULT_MEDIA_PANEL_WIDTH
+}
+
+pub fn clamp_media_panel_width(width: u16) -> u16 {
+    width.clamp(MIN_MEDIA_PANEL_WIDTH, MAX_MEDIA_PANEL_WIDTH)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct AppState {
@@ -146,6 +157,8 @@ pub struct AppState {
     pub toc_visible: bool,
     #[serde(default = "default_sidebar_width")]
     pub sidebar_width: u16,
+    #[serde(default = "default_media_panel_width")]
+    pub media_panel_width: u16,
     pub print_presets: PrintPresets,
     pub window_bounds: Option<WindowBounds>,
     #[serde(default = "default_true")]
@@ -166,6 +179,7 @@ impl Default for AppState {
             typography: TypographyPrefs::default(),
             toc_visible: true,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
+            media_panel_width: DEFAULT_MEDIA_PANEL_WIDTH,
             print_presets: PrintPresets::default(),
             window_bounds: None,
             auto_check_updates: true,
@@ -235,6 +249,7 @@ impl AppState {
         let mut parsed: Self = serde_json::from_str(&raw).unwrap_or_default();
         parsed.typography.font_size = parsed.typography.font_size.clamp(13, 22);
         parsed.sidebar_width = clamp_sidebar_width(parsed.sidebar_width);
+        parsed.media_panel_width = clamp_media_panel_width(parsed.media_panel_width);
         parsed.skipped_version = parsed
             .skipped_version
             .take()
@@ -360,6 +375,7 @@ mod tests {
         assert_eq!(loaded.theme, ThemeMode::Sepia);
         assert!(!loaded.toc_visible);
         assert_eq!(loaded.sidebar_width, DEFAULT_SIDEBAR_WIDTH);
+        assert_eq!(loaded.media_panel_width, DEFAULT_MEDIA_PANEL_WIDTH);
         assert!(loaded.auto_check_updates);
         assert_eq!(loaded.last_update_check, None);
         assert_eq!(loaded.skipped_version, None);

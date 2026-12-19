@@ -42,6 +42,10 @@ enum IpcCommand {
     OpenPath {
         path: String,
     },
+    OpenMedia {
+        path: String,
+    },
+    CloseMedia,
     OpenFolderPath {
         path: String,
     },
@@ -66,6 +70,8 @@ enum IpcCommand {
         toc_visible: bool,
         #[serde(default)]
         sidebar_width: Option<u16>,
+        #[serde(default)]
+        media_panel_width: Option<u16>,
     },
     ClearRecent,
     RemoveRecent {
@@ -142,6 +148,12 @@ enum UiMessage<'a> {
     PdfLoaded {
         path: String,
         file_name: String,
+        url: String,
+    },
+    MediaLoaded {
+        path: String,
+        file_name: String,
+        kind: &'static str,
         url: String,
     },
     PdfReloaded {
@@ -255,8 +267,10 @@ struct Controller {
     headless_export_dest: Option<PathBuf>,
     allowed_images: Arc<RwLock<HashSet<PathBuf>>>,
     allowed_pdfs: Arc<RwLock<HashSet<PathBuf>>>,
+    allowed_media: Arc<RwLock<HashSet<PathBuf>>>,
     pdf_doc_active: Arc<AtomicBool>,
     pdf_load_seq: u64,
+    media_load_seq: u64,
     watcher: FileWatcher,
     proxy: EventLoopProxy<AppEvent>,
 }
@@ -267,6 +281,7 @@ impl Controller {
         headless_export_dest: Option<PathBuf>,
         allowed_images: Arc<RwLock<HashSet<PathBuf>>>,
         allowed_pdfs: Arc<RwLock<HashSet<PathBuf>>>,
+        allowed_media: Arc<RwLock<HashSet<PathBuf>>>,
         pdf_doc_active: Arc<AtomicBool>,
         proxy: EventLoopProxy<AppEvent>,
     ) -> Self {
@@ -291,8 +306,10 @@ impl Controller {
             headless_export_dest,
             allowed_images,
             allowed_pdfs,
+            allowed_media,
             pdf_doc_active,
             pdf_load_seq: 0,
+            media_load_seq: 0,
             watcher: FileWatcher::new(proxy.clone()),
             proxy,
         }
@@ -332,6 +349,10 @@ impl Controller {
         webview: &WebView,
     ) {
         let clean = clean_canonical_path(path);
+        if let Some(kind) = folder::media_kind(&clean) {
+            self.open_media_file(&clean, kind, fragment, webview);
+            return;
+        }
         if folder::is_pdf_file(&clean) {
             if !self.state.pdf_reading_enabled {
                 self.send_ui(
@@ -484,6 +505,48 @@ impl Controller {
             &UiMessage::RecentUpdated {
                 recent_files: &self.state.recent_files,
                 recent_folders: &self.state.recent_folders,
+            },
+        );
+    }
+
+    fn open_media_file(
+        &mut self,
+        clean: &Path,
+        kind: folder::MediaKind,
+        fragment: Option<&str>,
+        webview: &WebView,
+    ) {
+        if !clean.is_file() {
+            self.send_ui(
+                webview,
+                &UiMessage::Toast {
+                    message: format!("Media file not found: {}", clean.display()),
+                    kind: "error",
+                },
+            );
+            return;
+        }
+
+        if let Ok(mut guard) = self.allowed_media.write() {
+            guard.clear();
+            guard.insert(clean.to_path_buf());
+        }
+
+        self.media_load_seq = self.media_load_seq.wrapping_add(1);
+        let url = protocol::build_local_media_url(clean, self.media_load_seq, fragment);
+        let file_name = clean
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Media")
+            .to_string();
+
+        self.send_ui(
+            webview,
+            &UiMessage::MediaLoaded {
+                path: clean.to_string_lossy().into_owned(),
+                file_name,
+                kind: kind.as_str(),
+                url,
             },
         );
     }
@@ -711,7 +774,10 @@ impl Controller {
             }
             IpcCommand::OpenPath { path } => {
                 let target = PathBuf::from(&path);
-                if folder::is_pdf_file(&target) && !self.state.pdf_reading_enabled {
+                if let Some(kind) = folder::media_kind(&target) {
+                    let clean = clean_canonical_path(&target);
+                    self.open_media_file(&clean, kind, None, webview);
+                } else if folder::is_pdf_file(&target) && !self.state.pdf_reading_enabled {
                     self.open_path_checked(&target, None, window, webview);
                 } else if self.is_dirty {
                     self.pending_action = Some(PendingAction::OpenPath {
@@ -721,6 +787,25 @@ impl Controller {
                     self.send_ui(webview, &UiMessage::ConfirmClose);
                 } else {
                     self.open_path_checked(&target, None, window, webview);
+                }
+            }
+            IpcCommand::OpenMedia { path } => {
+                let clean = clean_canonical_path(Path::new(&path));
+                if let Some(kind) = folder::media_kind(&clean) {
+                    self.open_media_file(&clean, kind, None, webview);
+                } else {
+                    self.send_ui(
+                        webview,
+                        &UiMessage::Toast {
+                            message: format!("Unsupported media format: {}", clean.display()),
+                            kind: "error",
+                        },
+                    );
+                }
+            }
+            IpcCommand::CloseMedia => {
+                if let Ok(mut guard) = self.allowed_media.write() {
+                    guard.clear();
                 }
             }
             IpcCommand::OpenFolderPath { path } => {
@@ -813,12 +898,16 @@ impl Controller {
                 typography,
                 toc_visible,
                 sidebar_width,
+                media_panel_width,
             } => {
                 self.state.theme = theme;
                 self.state.typography = typography;
                 self.state.toc_visible = toc_visible;
                 if let Some(width) = sidebar_width {
                     self.state.sidebar_width = app_state::clamp_sidebar_width(width);
+                }
+                if let Some(width) = media_panel_width {
+                    self.state.media_panel_width = app_state::clamp_media_panel_width(width);
                 }
                 self.state.save();
             }
@@ -1092,6 +1181,11 @@ impl Controller {
             } else {
                 self.open_path_checked(&resolved, fragment, window, webview);
             }
+            return;
+        }
+
+        if let Some(kind) = folder::media_kind(&resolved) {
+            self.open_media_file(&resolved, kind, fragment.as_deref(), webview);
             return;
         }
 
@@ -1387,12 +1481,14 @@ fn main() -> wry::Result<()> {
 
     let allowed_images = Arc::new(RwLock::new(HashSet::new()));
     let allowed_pdfs = Arc::new(RwLock::new(HashSet::new()));
+    let allowed_media = Arc::new(RwLock::new(HashSet::new()));
     let pdf_doc_active = Arc::new(AtomicBool::new(false));
     let mut controller = Controller::new(
         cli_file,
         headless_export_dest,
         Arc::clone(&allowed_images),
         Arc::clone(&allowed_pdfs),
+        Arc::clone(&allowed_media),
         Arc::clone(&pdf_doc_active),
         proxy.clone(),
     );
@@ -1417,6 +1513,7 @@ fn main() -> wry::Result<()> {
 
     let proto_images = Arc::clone(&allowed_images);
     let proto_pdfs = Arc::clone(&allowed_pdfs);
+    let proto_media = Arc::clone(&allowed_media);
     let ipc_proxy = proxy.clone();
     let drop_proxy = proxy.clone();
     let nav_proxy = proxy.clone();
@@ -1428,7 +1525,7 @@ fn main() -> wry::Result<()> {
 
     let webview_builder = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_custom_protocol("app".into(), move |_id, request| {
-            protocol::handle_protocol(request, &proto_images, &proto_pdfs)
+            protocol::handle_protocol(request, &proto_images, &proto_pdfs, &proto_media)
         })
         .with_url("http://app.localhost/")
         .with_ipc_handler(move |req| {
@@ -1834,6 +1931,12 @@ mod tests {
 
         let (r3, _) = resolve_local_link_target("./Materi/", Some(&base)).unwrap();
         assert!(r3.is_dir());
+
+        let mp3_file = base.join("clip.mp3");
+        fs::write(&mp3_file, b"ID3").unwrap();
+        let (r4, frag4) = resolve_local_link_target("../clip.mp3#t=15", Some(&sub)).unwrap();
+        assert_eq!(r4, clean_canonical_path(&mp3_file));
+        assert_eq!(frag4.as_deref(), Some("t=15"));
 
         let _ = fs::remove_dir_all(&base);
     }

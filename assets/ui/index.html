@@ -117,7 +117,7 @@
                 <input id="chkAutoUpdate" type="checkbox" checked />
               </label>
               <div class="pref-row">
-                <span id="appVersionLabel" class="version-label">v0.1.0</span>
+                <span id="appVersionLabel" class="version-label">v0.2.0</span>
                 <button id="btnCheckUpdates" class="btn btn-sm btn-ghost" type="button">Check Updates</button>
               </div>
             </div>
@@ -189,7 +189,7 @@
               </div>
             </div>
             <div class="folder-filter-wrap">
-              <input id="folderFilterInput" type="text" placeholder="Filter .md / .pdf files..." autocomplete="off" />
+              <input id="folderFilterInput" type="text" placeholder="Filter files..." autocomplete="off" />
             </div>
             <div id="folderTree" class="folder-tree" role="tree" aria-label="Workspace files"></div>
           </div>
@@ -247,6 +247,32 @@
 
           <div id="pdfContainer" class="pdf-container hidden"></div>
         </section>
+
+        <div id="mediaResizer" class="media-resizer hidden" role="separator" aria-orientation="vertical" aria-label="Resize media panel"></div>
+
+        <aside id="mediaPanel" class="media-panel hidden" aria-label="Media preview">
+          <div class="media-panel-header">
+            <div class="media-panel-title-wrap">
+              <span id="mediaTypeIcon" class="file-type-icon" aria-hidden="true"></span>
+              <span id="mediaFileName" class="media-file-name">Media</span>
+            </div>
+            <button id="btnCloseMedia" class="icon-btn icon-btn-xs" type="button" title="Close Media Panel (Esc)" aria-label="Close Media Panel">✕</button>
+          </div>
+
+          <div id="mediaImageToolbar" class="media-toolbar hidden">
+            <div class="media-zoom-controls">
+              <button id="btnMediaZoomOut" class="icon-btn icon-btn-xs" type="button" title="Zoom Out (-)">−</button>
+              <span id="mediaZoomLabel" class="media-zoom-label">Fit</span>
+              <button id="btnMediaZoomIn" class="icon-btn icon-btn-xs" type="button" title="Zoom In (+)">+</button>
+            </div>
+            <div class="media-zoom-presets">
+              <button id="btnMediaFit" class="btn btn-sm btn-ghost active" type="button" title="Fit to Panel">Fit</button>
+              <button id="btnMediaReset" class="btn btn-sm btn-ghost" type="button" title="Actual Size (100%)">100%</button>
+            </div>
+          </div>
+
+          <div id="mediaViewport" class="media-viewport"></div>
+        </aside>
       </div>
     </main>
 

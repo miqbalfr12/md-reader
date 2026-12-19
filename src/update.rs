@@ -90,6 +90,126 @@ fn error_result(
     }
 }
 
+const HTTP_STATUS_MARKER: &str = "\n__MDREADER_HTTP_STATUS__:";
+
+fn split_http_status_output(raw: &[u8]) -> (&[u8], Option<u16>) {
+    let text = String::from_utf8_lossy(raw);
+    if let Some(pos) = text.rfind(HTTP_STATUS_MARKER) {
+        let status_str = text[pos + HTTP_STATUS_MARKER.len()..].trim();
+        let status = status_str.parse::<u16>().ok();
+        return (&raw[..pos], status);
+    }
+    (raw, None)
+}
+
+fn parse_release_tag_from_redirect_url(url: &str) -> Option<String> {
+    let marker = "/releases/tag/";
+    let idx = url.find(marker)?;
+    let tag = url[idx + marker.len()..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    if tag.is_empty() {
+        None
+    } else {
+        Some(tag.to_string())
+    }
+}
+
+fn build_fallback_release_result(
+    tag: &str,
+    current_version: &str,
+    is_manual: bool,
+    checked_at_epoch: u64,
+) -> UpdateCheckResult {
+    let clean_latest = normalize_version_str(tag);
+    let update_available = is_newer_version(current_version, tag);
+    let release_url = format!("https://github.com/{GITHUB_REPO}/releases/tag/{tag}");
+    let download_base = format!("https://github.com/{GITHUB_REPO}/releases/download/{tag}");
+    let parsed_latest = parse_semver(&clean_latest);
+    let prerelease = parsed_latest
+        .as_ref()
+        .is_some_and(|v| !v.prerelease.is_empty());
+    let note = "GitHub REST API rate limit exceeded; latest version resolved via GitHub Releases web redirect.";
+
+    UpdateCheckResult {
+        current_version: current_version.to_string(),
+        latest_version: Some(clean_latest.clone()),
+        update_available,
+        release_title: Some(format!("MD Reader v{clean_latest}")),
+        release_notes_html: Some(markdown::render_markdown(note, None).html),
+        release_notes_raw: Some(note.to_string()),
+        published_at: None,
+        prerelease,
+        release_url,
+        installer_asset: Some(UpdateAsset {
+            name: format!("md-reader-v{clean_latest}-win64-setup.exe"),
+            download_url: format!("{download_base}/md-reader-v{clean_latest}-win64-setup.exe"),
+            size_bytes: 0,
+        }),
+        portable_asset: Some(UpdateAsset {
+            name: format!("md-reader-v{clean_latest}-win64-portable.zip"),
+            download_url: format!("{download_base}/md-reader-v{clean_latest}-win64-portable.zip"),
+            size_bytes: 0,
+        }),
+        checksums_asset: Some(UpdateAsset {
+            name: "SHA256SUMS.txt".to_string(),
+            download_url: format!("{download_base}/SHA256SUMS.txt"),
+            size_bytes: 0,
+        }),
+        is_manual,
+        checked_at_epoch,
+        error: None,
+    }
+}
+
+fn fetch_latest_release_via_web_redirect(
+    fallback_url: &str,
+    is_manual: bool,
+    checked_at_epoch: u64,
+) -> Option<UpdateCheckResult> {
+    let web_latest_url = format!("{fallback_url}/latest");
+    let mut cmd = Command::new("curl.exe");
+    cmd.args([
+        "-sSI",
+        "--max-time",
+        "10",
+        "-o",
+        "NUL",
+        "-w",
+        "%{http_code}\n%{redirect_url}",
+        &web_latest_url,
+    ]);
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines = text.lines();
+    let status: u16 = lines.next()?.trim().parse().ok()?;
+    let redirect_url = lines.next().unwrap_or("").trim();
+    if !(300..400).contains(&status) {
+        return None;
+    }
+    let tag = parse_release_tag_from_redirect_url(redirect_url)?;
+    Some(build_fallback_release_result(
+        &tag,
+        APP_VERSION,
+        is_manual,
+        checked_at_epoch,
+    ))
+}
+
 fn fetch_latest_release(is_manual: bool) -> UpdateCheckResult {
     let api_url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
     let fallback_url = format!("https://github.com/{GITHUB_REPO}/releases");
@@ -97,13 +217,15 @@ fn fetch_latest_release(is_manual: bool) -> UpdateCheckResult {
 
     let mut cmd = Command::new("curl.exe");
     cmd.args([
-        "-fsSL",
+        "-sSL",
         "--max-time",
         "10",
         "-H",
         "Accept: application/vnd.github+json",
         "-H",
         "User-Agent: md-reader",
+        "-w",
+        "\n__MDREADER_HTTP_STATUS__:%{http_code}",
         &api_url,
     ]);
 
@@ -131,11 +253,53 @@ fn fetch_latest_release(is_manual: bool) -> UpdateCheckResult {
             fallback_url,
             is_manual,
             checked_at_epoch,
-            "Could not reach GitHub Releases (offline or no release published yet).".to_string(),
+            "Could not reach GitHub Releases (offline or network error).".to_string(),
         );
     }
 
-    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else {
+    let (body_bytes, http_status) = split_http_status_output(&output.stdout);
+    match http_status {
+        Some(200) => {}
+        Some(403) | Some(429) => {
+            if let Some(res) =
+                fetch_latest_release_via_web_redirect(&fallback_url, is_manual, checked_at_epoch)
+            {
+                return res;
+            }
+            return error_result(
+                fallback_url,
+                is_manual,
+                checked_at_epoch,
+                "GitHub API rate limit exceeded (HTTP 403). Please try again later or open Releases in your browser.".to_string(),
+            );
+        }
+        Some(404) => {
+            return error_result(
+                fallback_url,
+                is_manual,
+                checked_at_epoch,
+                "No published releases found on GitHub yet.".to_string(),
+            );
+        }
+        Some(code) => {
+            return error_result(
+                fallback_url,
+                is_manual,
+                checked_at_epoch,
+                format!("GitHub Releases returned HTTP {code}."),
+            );
+        }
+        None => {
+            return error_result(
+                fallback_url,
+                is_manual,
+                checked_at_epoch,
+                "Could not reach GitHub Releases (offline or network error).".to_string(),
+            );
+        }
+    }
+
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body_bytes) else {
         return error_result(
             fallback_url,
             is_manual,
@@ -594,5 +758,27 @@ mod tests {
             Some(10_000),
             10_000 + AUTO_CHECK_COOLDOWN_SECS
         ));
+    }
+
+    #[test]
+    fn splits_http_status_and_parses_web_redirect_fallback() {
+        let raw = b"{\"message\":\"rate limit\"}\n__MDREADER_HTTP_STATUS__:403\n";
+        let (body, status) = split_http_status_output(raw);
+        assert_eq!(body, b"{\"message\":\"rate limit\"}");
+        assert_eq!(status, Some(403));
+
+        let tag = parse_release_tag_from_redirect_url(
+            "https://github.com/miqbalfr12/md-reader/releases/tag/v0.2.0?foo=1",
+        );
+        assert_eq!(tag.as_deref(), Some("v0.2.0"));
+
+        let res = build_fallback_release_result("v0.2.0", "0.1.0", true, 1_765_000_000);
+        assert!(res.update_available);
+        assert_eq!(res.latest_version.as_deref(), Some("0.2.0"));
+        assert_eq!(
+            res.release_url,
+            "https://github.com/miqbalfr12/md-reader/releases/tag/v0.2.0"
+        );
+        assert!(res.error.is_none());
     }
 }

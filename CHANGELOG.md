@@ -7,6 +7,17 @@ and this project adheres strictly to [Semantic Versioning](https://semver.org/sp
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+### Added
+- Right-side collapsible and resizable **Media Panel** (`#mediaPanel`, `Esc` to close, double-click resizer to reset width) for previewing images and playing audio/video files directly inside MD Reader without opening external apps or registering OS default handlers.
+- Image zoom controls (zoom in/out, fit-to-panel, reset zoom) and HTML5 `<audio>` / `<video>` player controls (play/pause, seek bar with HTTP `Range` support, volume, playback speed, and video fullscreen) hidden automatically during print / PDF export.
+- Folder sidebar discovery and distinct 24×24 SVG icons for WebView2-supported images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, `.bmp`, `.ico`), audio (`.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.opus`, green icon), and video (`.mp4`, `.webm`, `.mkv`, `.mov`, red icon).
+- Click-to-inspect for inline Markdown images and in-app playback for local audio/video links (including `#t=` time fragments) in Markdown documents.
+
+### Fixed
+- Update checker (`src/update.rs`) now detects GitHub REST API rate-limit responses (`HTTP 403`/`429`) and automatically falls back to resolving the latest release tag via `https://github.com/<repo>/releases/latest` redirect instead of reporting a generic offline error.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added
@@ -22,5 +33,6 @@ and this project adheres strictly to [Semantic Versioning](https://semver.org/sp
 - In-app **Windows Integration** settings modal and first-run onboarding prompt for portable runs, allowing users to set/unset default `.md`/`.markdown`/`.mdown` file associations, register Open-With & folder context menus (`HKCU`), manage the optional Windows 11 top-level Explorer context menu, detect Windows `UserChoice`/`UserChoiceLatest` overrides with a quick link to Windows Default Apps, and unregister all entries cleanly.
 - Unified `MD Reader` Windows branding, explicit `AppUserModelID` taskbar grouping, per-user Inno Setup installer (`md-reader-v0.1.0-win64-setup.exe`), portable ZIP (`md-reader-v0.1.0-win64-portable.zip`), `SHA256SUMS.txt`, automatic portable relocation repair for both `HKCU` shell entries and companion Windows 11 Sparse MSIX registrations, and optional Windows 11 top-level Explorer context menu (`IExplorerCommand` + Sparse MSIX).
 
-[Unreleased]: https://github.com/miqbalfr12/md-reader/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/miqbalfr12/md-reader/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/miqbalfr12/md-reader/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/miqbalfr12/md-reader/releases/tag/v0.1.0
