@@ -106,9 +106,13 @@
               </div>
             </div>
             <div class="pref-section pref-divider">
-              <label class="pref-toggle-row pref-toggle-single" for="chkPdfReading">
+              <label class="pref-toggle-row" for="chkPdfReading">
                 <span>Enable PDF reading</span>
                 <input id="chkPdfReading" type="checkbox" checked />
+              </label>
+              <label class="pref-toggle-row pref-toggle-single" for="chkMediaViewing">
+                <span>View media (images, audio, video)</span>
+                <input id="chkMediaViewing" type="checkbox" checked />
               </label>
             </div>
             <div class="pref-section pref-divider">
@@ -117,7 +121,7 @@
                 <input id="chkAutoUpdate" type="checkbox" checked />
               </label>
               <div class="pref-row">
-                <span id="appVersionLabel" class="version-label">v0.2.0</span>
+                <span id="appVersionLabel" class="version-label">v0.3.0</span>
                 <button id="btnCheckUpdates" class="btn btn-sm btn-ghost" type="button">Check Updates</button>
               </div>
             </div>
@@ -256,7 +260,10 @@
               <span id="mediaTypeIcon" class="file-type-icon" aria-hidden="true"></span>
               <span id="mediaFileName" class="media-file-name">Media</span>
             </div>
-            <button id="btnCloseMedia" class="icon-btn icon-btn-xs" type="button" title="Close Media Panel (Esc)" aria-label="Close Media Panel">✕</button>
+            <div class="media-panel-actions">
+              <button id="btnOpenMediaInMain" class="btn btn-sm btn-ghost hidden" type="button" title="Open in Main View">Open in Main View</button>
+              <button id="btnCloseMedia" class="icon-btn icon-btn-xs" type="button" title="Close Panel (Esc)" aria-label="Close Panel">✕</button>
+            </div>
           </div>
 
           <div id="mediaImageToolbar" class="media-toolbar hidden">

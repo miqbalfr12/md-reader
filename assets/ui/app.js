@@ -89,6 +89,7 @@
     hasDoc: false,
     docKind: "none",
     pdfReadingEnabled: true,
+    mediaViewingEnabled: true,
     isDirty: false,
     lastSavedRaw: "",
     findMatches: [],
@@ -128,6 +129,7 @@
     btnFontPlus: document.getElementById("btnFontPlus"),
     typographyPrefsGroup: document.getElementById("typographyPrefsGroup"),
     chkPdfReading: document.getElementById("chkPdfReading"),
+    chkMediaViewing: document.getElementById("chkMediaViewing"),
     chkAutoUpdate: document.getElementById("chkAutoUpdate"),
     appVersionLabel: document.getElementById("appVersionLabel"),
     btnCheckUpdates: document.getElementById("btnCheckUpdates"),
@@ -177,6 +179,7 @@
     mediaPanel: document.getElementById("mediaPanel"),
     mediaTypeIcon: document.getElementById("mediaTypeIcon"),
     mediaFileName: document.getElementById("mediaFileName"),
+    btnOpenMediaInMain: document.getElementById("btnOpenMediaInMain"),
     btnCloseMedia: document.getElementById("btnCloseMedia"),
     mediaImageToolbar: document.getElementById("mediaImageToolbar"),
     btnMediaZoomOut: document.getElementById("btnMediaZoomOut"),
@@ -342,13 +345,21 @@
 
   function updatePdfEnabledCopy() {
     const enabled = state.pdfReadingEnabled;
+    const mediaEnabled = state.mediaViewingEnabled;
     els.chkPdfReading.checked = enabled;
+    els.chkMediaViewing.checked = mediaEnabled;
     els.folderEmptyText.innerHTML = enabled
       ? "Open a folder to browse all <code>.md</code> and <code>.pdf</code> files inside subfolders."
       : "Open a folder to browse all <code>.md</code> files inside subfolders.";
-    els.folderFilterInput.placeholder = enabled
-      ? "Filter .md / .pdf / media..."
-      : "Filter .md / media...";
+    if (enabled && mediaEnabled) {
+      els.folderFilterInput.placeholder = "Filter .md / .pdf / media...";
+    } else if (enabled) {
+      els.folderFilterInput.placeholder = "Filter .md / .pdf...";
+    } else if (mediaEnabled) {
+      els.folderFilterInput.placeholder = "Filter .md / media...";
+    } else {
+      els.folderFilterInput.placeholder = "Filter .md...";
+    }
     els.btnWelcomeOpen.textContent = enabled ? "Open File" : "Open Markdown File";
     els.welcomeDropHint.innerHTML = enabled
       ? "Or drag &amp; drop any <code>.md</code> or <code>.pdf</code> file or folder into this window"
@@ -810,9 +821,15 @@
     if (!rootChildren.length) {
       const empty = document.createElement("div");
       empty.className = "toc-empty";
-      empty.textContent = state.pdfReadingEnabled
-        ? "No .md, .pdf, or media files found in this folder."
-        : "No .md or media files found in this folder.";
+      if (state.pdfReadingEnabled && state.mediaViewingEnabled) {
+        empty.textContent = "No .md, .pdf, or media files found in this folder.";
+      } else if (state.pdfReadingEnabled) {
+        empty.textContent = "No .md or .pdf files found in this folder.";
+      } else if (state.mediaViewingEnabled) {
+        empty.textContent = "No .md or media files found in this folder.";
+      } else {
+        empty.textContent = "No .md files found in this folder.";
+      }
       els.folderTree.appendChild(empty);
       return;
     }
@@ -895,9 +912,15 @@
     if (filter && count === 0) {
       const empty = document.createElement("div");
       empty.className = "toc-empty";
-      empty.textContent = state.pdfReadingEnabled
-        ? "No matching .md, .pdf, or media files"
-        : "No matching .md or media files";
+      if (state.pdfReadingEnabled && state.mediaViewingEnabled) {
+        empty.textContent = "No matching .md, .pdf, or media files";
+      } else if (state.pdfReadingEnabled) {
+        empty.textContent = "No matching .md or .pdf files";
+      } else if (state.mediaViewingEnabled) {
+        empty.textContent = "No matching .md or media files";
+      } else {
+        empty.textContent = "No matching .md files";
+      }
       els.folderTree.appendChild(empty);
     }
   }
@@ -944,7 +967,9 @@
         !/^(https?|mailto|tel):/i.test(linkHref);
       if (!parentLink || (!isLocalImageLink && getMediaKindFromPath(linkHref) === "image")) {
         e.preventDefault();
-        openInlineImageInMediaPanel(clickedImg);
+        if (state.mediaViewingEnabled) {
+          openInlineImageInMediaPanel(clickedImg);
+        }
         return;
       }
     }
@@ -1121,6 +1146,7 @@
   }
 
   function openInlineImageInMediaPanel(imgEl) {
+    if (!state.mediaViewingEnabled) return;
     const rawSrc = imgEl.getAttribute("src") || imgEl.src || "";
     if (!rawSrc) return;
     const localPath = extractLocalPathFromAppUrl(rawSrc);
@@ -1155,6 +1181,9 @@
     } else if (kind === "video") {
       els.mediaTypeIcon.className = "file-type-icon is-video";
       els.mediaTypeIcon.innerHTML = VIDEO_ICON_SVG;
+    } else if (kind === "pdf") {
+      els.mediaTypeIcon.className = "file-type-icon is-pdf";
+      els.mediaTypeIcon.innerHTML = PDF_ICON_SVG;
     } else {
       els.mediaTypeIcon.className = "file-type-icon is-image";
       els.mediaTypeIcon.innerHTML = IMAGE_ICON_SVG;
@@ -1234,9 +1263,10 @@
     setMediaHeaderIcon(kind);
     els.mediaFileName.textContent = fileName || "Media";
     els.mediaFileName.title = path || fileName || "";
+    els.btnOpenMediaInMain.classList.toggle("hidden", kind !== "pdf");
 
     els.mediaViewport.innerHTML = "";
-    els.mediaViewport.classList.remove("is-zoomed");
+    els.mediaViewport.classList.remove("is-zoomed", "is-pdf");
 
     if (kind === "image") {
       els.mediaImageToolbar.classList.remove("hidden");
@@ -1296,6 +1326,14 @@
         renderMediaError("Unable to play this video format/codec in WebView2.");
       });
       els.mediaViewport.appendChild(video);
+    } else if (kind === "pdf") {
+      els.mediaImageToolbar.classList.add("hidden");
+      els.mediaViewport.classList.add("is-pdf");
+      const iframe = document.createElement("iframe");
+      iframe.className = "media-pdf-frame";
+      iframe.title = fileName || "PDF Document";
+      iframe.src = url;
+      els.mediaViewport.appendChild(iframe);
     }
 
     if (state.folderTree) renderFolderTree();
@@ -1308,14 +1346,19 @@
     state.mediaKind = "";
     state.mediaPath = "";
     els.mediaViewport.innerHTML = "";
-    els.mediaViewport.classList.remove("is-zoomed");
+    els.mediaViewport.classList.remove("is-zoomed", "is-pdf");
     els.mediaImageToolbar.classList.add("hidden");
+    els.btnOpenMediaInMain.classList.add("hidden");
     els.mediaPanel.classList.add("hidden");
     els.mediaResizer.classList.add("hidden");
     postIpc({ cmd: "close_media" });
     if (state.folderTree) renderFolderTree();
   }
 
+  els.btnOpenMediaInMain.addEventListener("click", () => {
+    if (!state.mediaOpen || state.mediaKind !== "pdf" || !state.mediaPath) return;
+    postIpc({ cmd: "open_path", path: state.mediaPath });
+  });
   els.btnCloseMedia.addEventListener("click", closeMediaPanel);
   els.btnMediaZoomIn.addEventListener("click", () => stepImageZoom(1.25));
   els.btnMediaZoomOut.addEventListener("click", () => stepImageZoom(0.8));
@@ -1470,7 +1513,18 @@
   els.chkPdfReading.addEventListener("change", () => {
     state.pdfReadingEnabled = els.chkPdfReading.checked;
     updatePdfEnabledCopy();
+    if (!state.pdfReadingEnabled && state.mediaOpen && state.mediaKind === "pdf") {
+      closeMediaPanel();
+    }
     postIpc({ cmd: "set_pdf_reading", enabled: state.pdfReadingEnabled });
+  });
+  els.chkMediaViewing.addEventListener("change", () => {
+    state.mediaViewingEnabled = els.chkMediaViewing.checked;
+    updatePdfEnabledCopy();
+    if (!state.mediaViewingEnabled && state.mediaOpen && state.mediaKind !== "pdf") {
+      closeMediaPanel();
+    }
+    postIpc({ cmd: "set_media_viewing", enabled: state.mediaViewingEnabled });
   });
   els.chkAutoUpdate.addEventListener("change", () => {
     state.autoCheckUpdates = els.chkAutoUpdate.checked;
@@ -1716,7 +1770,9 @@
         !/^(https?|mailto|tel):/i.test(linkHref);
       if (!parentLink || (!isLocalImageLink && getMediaKindFromPath(linkHref) === "image")) {
         e.preventDefault();
-        openInlineImageInMediaPanel(clickedImg);
+        if (state.mediaViewingEnabled) {
+          openInlineImageInMediaPanel(clickedImg);
+        }
         return;
       }
     }
@@ -2116,6 +2172,7 @@
         state.printPresets = s.print_presets || state.printPresets;
         state.autoCheckUpdates = s.auto_check_updates !== false;
         state.pdfReadingEnabled = s.pdf_reading_enabled !== false;
+        state.mediaViewingEnabled = s.media_viewing_enabled !== false;
         state.skippedVersion = s.skipped_version || null;
         els.chkAutoUpdate.checked = state.autoCheckUpdates;
         updatePdfEnabledCopy();
@@ -2149,6 +2206,14 @@
         els.livePill.classList.remove("hidden");
         document.title = msg.file_name;
         showPdfShell(msg.url);
+        if (
+          state.mediaOpen &&
+          state.mediaKind === "pdf" &&
+          state.mediaPath &&
+          state.mediaPath.toLowerCase() === msg.path.toLowerCase()
+        ) {
+          closeMediaPanel();
+        }
         if (state.folderTree) renderFolderTree();
         break;
       }
@@ -2172,7 +2237,13 @@
         showToast("PDF reading is turned off in Settings.", "info", [
           {
             label: "Enable & Open",
-            onClick: () => postIpc({ cmd: "enable_pdf_and_open", path: msg.path }),
+            onClick: () =>
+              postIpc({
+                cmd: "enable_pdf_and_open",
+                path: msg.path,
+                fragment: msg.fragment || null,
+                in_side_panel: Boolean(msg.in_side_panel),
+              }),
           },
           {
             label: "Open Externally",
@@ -2184,6 +2255,35 @@
       case "pdf_reading_changed": {
         state.pdfReadingEnabled = Boolean(msg.enabled);
         updatePdfEnabledCopy();
+        if (!state.pdfReadingEnabled && state.mediaOpen && state.mediaKind === "pdf") {
+          closeMediaPanel();
+        }
+        break;
+      }
+      case "media_blocked_disabled": {
+        showToast("Media viewing is turned off in Settings.", "info", [
+          {
+            label: "Enable & Open",
+            onClick: () =>
+              postIpc({
+                cmd: "enable_media_and_open",
+                path: msg.path,
+                fragment: msg.fragment || null,
+              }),
+          },
+          {
+            label: "Open Externally",
+            onClick: () => postIpc({ cmd: "open_native_file", path: msg.path }),
+          },
+        ]);
+        break;
+      }
+      case "media_viewing_changed": {
+        state.mediaViewingEnabled = Boolean(msg.enabled);
+        updatePdfEnabledCopy();
+        if (!state.mediaViewingEnabled && state.mediaOpen && state.mediaKind !== "pdf") {
+          closeMediaPanel();
+        }
         break;
       }
       case "toc_visibility_changed": {

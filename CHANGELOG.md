@@ -7,6 +7,16 @@ and this project adheres strictly to [Semantic Versioning](https://semver.org/sp
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+- Persistent **View media (images, audio, video)** toggle in Settings (enabled by default), immediately hiding or showing media files in the left folder sidebar, closing the right-side media panel when disabled, blocking inline image click-to-inspect when off, and showing an actionable **"Enable & Open"** / **"Open Externally"** prompt for local media links in Markdown documents.
+- **Open in Main View** button in the right-side panel header when previewing a PDF, allowing one-click promotion of a side-panel PDF into the main reading pane.
+
+### Changed
+- Clicking a PDF hyperlink inside a Markdown document (including `#page=N` fragment links) now opens the PDF in the resizable right-side panel using WebView2's native PDF viewer instead of replacing the main Markdown reading pane; clicking a PDF in the left folder sidebar, File Open dialog, or Recent Files continues to open it in the main reading pane.
+- Clicking a PDF hyperlink in a Markdown document while **Enable PDF reading** is disabled now shows the **"Enable & Open"** / **"Open Externally"** prompt instead of opening externally without prompting.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
@@ -33,6 +43,7 @@ and this project adheres strictly to [Semantic Versioning](https://semver.org/sp
 - In-app **Windows Integration** settings modal and first-run onboarding prompt for portable runs, allowing users to set/unset default `.md`/`.markdown`/`.mdown` file associations, register Open-With & folder context menus (`HKCU`), manage the optional Windows 11 top-level Explorer context menu, detect Windows `UserChoice`/`UserChoiceLatest` overrides with a quick link to Windows Default Apps, and unregister all entries cleanly.
 - Unified `MD Reader` Windows branding, explicit `AppUserModelID` taskbar grouping, per-user Inno Setup installer (`md-reader-v0.1.0-win64-setup.exe`), portable ZIP (`md-reader-v0.1.0-win64-portable.zip`), `SHA256SUMS.txt`, automatic portable relocation repair for both `HKCU` shell entries and companion Windows 11 Sparse MSIX registrations, and optional Windows 11 top-level Explorer context menu (`IExplorerCommand` + Sparse MSIX).
 
-[Unreleased]: https://github.com/miqbalfr12/md-reader/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/miqbalfr12/md-reader/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/miqbalfr12/md-reader/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miqbalfr12/md-reader/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/miqbalfr12/md-reader/releases/tag/v0.1.0

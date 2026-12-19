@@ -81,8 +81,10 @@ pub fn is_media_file(path: &Path) -> bool {
     media_kind(path).is_some()
 }
 
-fn is_supported_folder_file(path: &Path, include_pdf: bool) -> bool {
-    is_markdown_file(path) || is_media_file(path) || (include_pdf && is_pdf_file(path))
+fn is_supported_folder_file(path: &Path, include_pdf: bool, include_media: bool) -> bool {
+    is_markdown_file(path)
+        || (include_media && is_media_file(path))
+        || (include_pdf && is_pdf_file(path))
 }
 
 pub fn should_skip_dir_name(name: &str) -> bool {
@@ -90,9 +92,9 @@ pub fn should_skip_dir_name(name: &str) -> bool {
     SKIP_DIRS.iter().any(|skip| *skip == lower)
 }
 
-/// Scan `root` recursively for Markdown files (and optionally PDF files), pruning empty
+/// Scan `root` recursively for Markdown files (and optionally PDF and media files), pruning empty
 /// subdirectories and skipping heavy build/VCS folders (`node_modules`, `target`, `.git`, etc.).
-pub fn scan_folder_tree(root: &Path, include_pdf: bool) -> FolderNode {
+pub fn scan_folder_tree(root: &Path, include_pdf: bool, include_media: bool) -> FolderNode {
     let clean_root = clean_canonical_path(root);
     let root_name = clean_root
         .file_name()
@@ -101,7 +103,7 @@ pub fn scan_folder_tree(root: &Path, include_pdf: bool) -> FolderNode {
         .unwrap_or_else(|| clean_root.to_string_lossy().into_owned());
 
     let mut seen_count = 0usize;
-    let children = scan_children(&clean_root, 0, &mut seen_count, include_pdf);
+    let children = scan_children(&clean_root, 0, &mut seen_count, include_pdf, include_media);
 
     FolderNode {
         name: root_name,
@@ -113,7 +115,7 @@ pub fn scan_folder_tree(root: &Path, include_pdf: bool) -> FolderNode {
 
 #[allow(dead_code)]
 pub fn scan_markdown_tree(root: &Path) -> FolderNode {
-    scan_folder_tree(root, false)
+    scan_folder_tree(root, false, false)
 }
 
 fn scan_children(
@@ -121,6 +123,7 @@ fn scan_children(
     depth: usize,
     seen_count: &mut usize,
     include_pdf: bool,
+    include_media: bool,
 ) -> Vec<FolderNode> {
     if depth >= MAX_DEPTH || *seen_count >= MAX_ENTRIES {
         return Vec::new();
@@ -152,7 +155,7 @@ fn scan_children(
             if name.starts_with('.') || should_skip_dir_name(&name) {
                 continue;
             }
-            let children = scan_children(&path, depth + 1, seen_count, include_pdf);
+            let children = scan_children(&path, depth + 1, seen_count, include_pdf, include_media);
             if !children.is_empty() {
                 *seen_count += 1;
                 dirs.push(FolderNode {
@@ -162,7 +165,7 @@ fn scan_children(
                     children,
                 });
             }
-        } else if ft.is_file() && is_supported_folder_file(&path, include_pdf) {
+        } else if ft.is_file() && is_supported_folder_file(&path, include_pdf, include_media) {
             *seen_count += 1;
             files.push(FolderNode {
                 name,
@@ -250,7 +253,7 @@ mod tests {
         fs::write(base.join("notes.txt"), "skip").unwrap();
         fs::write(base.join("slides_only/deck.pdf"), b"%PDF-1.4").unwrap();
 
-        let with_pdf = scan_folder_tree(&base, true);
+        let with_pdf = scan_folder_tree(&base, true, true);
         let paths_with_pdf = collect_markdown_paths(&with_pdf);
         assert_eq!(paths_with_pdf.len(), 4);
         assert_eq!(with_pdf.children[0].name, "slides_only");
@@ -258,7 +261,7 @@ mod tests {
         assert_eq!(with_pdf.children[2].name, "T1-A.pdf");
         assert_eq!(with_pdf.children[3].name, "T1-B.md");
 
-        let without_pdf = scan_folder_tree(&base, false);
+        let without_pdf = scan_folder_tree(&base, false, true);
         let paths_without_pdf = collect_markdown_paths(&without_pdf);
         assert_eq!(paths_without_pdf.len(), 2);
         assert_eq!(without_pdf.children[0].name, "T1-A.md");
@@ -301,13 +304,19 @@ mod tests {
         fs::write(base.join("media_only/demo.mp4"), b"mp4").unwrap();
         fs::write(base.join("ignored_only/raw.bin"), b"bin").unwrap();
 
-        let tree = scan_folder_tree(&base, false);
+        let tree = scan_folder_tree(&base, false, true);
         let paths = collect_markdown_paths(&tree);
         assert_eq!(paths.len(), 4);
         assert_eq!(tree.children.len(), 3);
         assert_eq!(tree.children[0].name, "media_only");
         assert_eq!(tree.children[1].name, "cover.png");
         assert_eq!(tree.children[2].name, "notes.md");
+
+        let without_media = scan_folder_tree(&base, false, false);
+        let paths_without_media = collect_markdown_paths(&without_media);
+        assert_eq!(paths_without_media.len(), 1);
+        assert_eq!(without_media.children.len(), 1);
+        assert_eq!(without_media.children[0].name, "notes.md");
 
         let _ = fs::remove_dir_all(&base);
     }

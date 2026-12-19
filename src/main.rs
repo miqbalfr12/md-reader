@@ -107,6 +107,18 @@ enum IpcCommand {
     },
     EnablePdfAndOpen {
         path: String,
+        #[serde(default)]
+        fragment: Option<String>,
+        #[serde(default)]
+        in_side_panel: bool,
+    },
+    SetMediaViewing {
+        enabled: bool,
+    },
+    EnableMediaAndOpen {
+        path: String,
+        #[serde(default)]
+        fragment: Option<String>,
     },
     SkipUpdateVersion {
         version: Option<String>,
@@ -161,8 +173,17 @@ enum UiMessage<'a> {
     },
     PdfBlockedDisabled {
         path: String,
+        fragment: Option<String>,
+        in_side_panel: bool,
     },
     PdfReadingChanged {
+        enabled: bool,
+    },
+    MediaBlockedDisabled {
+        path: String,
+        fragment: Option<String>,
+    },
+    MediaViewingChanged {
         enabled: bool,
     },
     TocVisibilityChanged {
@@ -268,6 +289,7 @@ struct Controller {
     allowed_images: Arc<RwLock<HashSet<PathBuf>>>,
     allowed_pdfs: Arc<RwLock<HashSet<PathBuf>>>,
     allowed_media: Arc<RwLock<HashSet<PathBuf>>>,
+    side_panel_pdf: Option<PathBuf>,
     pdf_doc_active: Arc<AtomicBool>,
     pdf_load_seq: u64,
     media_load_seq: u64,
@@ -307,6 +329,7 @@ impl Controller {
             allowed_images,
             allowed_pdfs,
             allowed_media,
+            side_panel_pdf: None,
             pdf_doc_active,
             pdf_load_seq: 0,
             media_load_seq: 0,
@@ -350,6 +373,16 @@ impl Controller {
     ) {
         let clean = clean_canonical_path(path);
         if let Some(kind) = folder::media_kind(&clean) {
+            if !self.state.media_viewing_enabled {
+                self.send_ui(
+                    webview,
+                    &UiMessage::MediaBlockedDisabled {
+                        path: clean.to_string_lossy().into_owned(),
+                        fragment: fragment.map(str::to_string),
+                    },
+                );
+                return;
+            }
             self.open_media_file(&clean, kind, fragment, webview);
             return;
         }
@@ -359,6 +392,8 @@ impl Controller {
                     webview,
                     &UiMessage::PdfBlockedDisabled {
                         path: clean.to_string_lossy().into_owned(),
+                        fragment: fragment.map(str::to_string),
+                        in_side_panel: false,
                     },
                 );
                 return;
@@ -390,6 +425,9 @@ impl Controller {
         }
         if let Ok(mut guard) = self.allowed_pdfs.write() {
             guard.clear();
+            if let Some(side_pdf) = &self.side_panel_pdf {
+                guard.insert(side_pdf.clone());
+            }
         }
 
         let file_name = clean
@@ -466,6 +504,9 @@ impl Controller {
         if let Ok(mut guard) = self.allowed_pdfs.write() {
             guard.clear();
             guard.insert(clean.to_path_buf());
+            if let Some(side_pdf) = &self.side_panel_pdf {
+                guard.insert(side_pdf.clone());
+            }
         }
 
         let file_name = clean
@@ -509,6 +550,49 @@ impl Controller {
         );
     }
 
+    fn open_pdf_in_side_panel(&mut self, clean: &Path, fragment: Option<&str>, webview: &WebView) {
+        if !clean.is_file() {
+            self.send_ui(
+                webview,
+                &UiMessage::Toast {
+                    message: format!("PDF file not found: {}", clean.display()),
+                    kind: "error",
+                },
+            );
+            return;
+        }
+
+        if let Ok(mut guard) = self.allowed_pdfs.write() {
+            if let Some(prev_side) = self.side_panel_pdf.take()
+                && self
+                    .current_file
+                    .as_ref()
+                    .is_none_or(|cur| !same_path(cur, &prev_side))
+            {
+                guard.remove(&prev_side);
+            }
+            guard.insert(clean.to_path_buf());
+        }
+        self.side_panel_pdf = Some(clean.to_path_buf());
+        self.pdf_load_seq = self.pdf_load_seq.wrapping_add(1);
+        let url = protocol::build_local_pdf_url(clean, self.pdf_load_seq, fragment);
+        let file_name = clean
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Document.pdf")
+            .to_string();
+
+        self.send_ui(
+            webview,
+            &UiMessage::MediaLoaded {
+                path: clean.to_string_lossy().into_owned(),
+                file_name,
+                kind: "pdf",
+                url,
+            },
+        );
+    }
+
     fn open_media_file(
         &mut self,
         clean: &Path,
@@ -525,6 +609,16 @@ impl Controller {
                 },
             );
             return;
+        }
+
+        if let Some(side_pdf) = self.side_panel_pdf.take()
+            && self
+                .current_file
+                .as_ref()
+                .is_none_or(|cur| !same_path(cur, &side_pdf))
+            && let Ok(mut guard) = self.allowed_pdfs.write()
+        {
+            guard.remove(&side_pdf);
         }
 
         if let Ok(mut guard) = self.allowed_media.write() {
@@ -556,7 +650,11 @@ impl Controller {
         if !clean.is_dir() {
             return;
         }
-        let tree = folder::scan_folder_tree(&clean, self.state.pdf_reading_enabled);
+        let tree = folder::scan_folder_tree(
+            &clean,
+            self.state.pdf_reading_enabled,
+            self.state.media_viewing_enabled,
+        );
         let paths = folder::collect_markdown_paths(&tree);
         let total_files = paths.len();
         self.current_folder = Some(clean.clone());
@@ -614,6 +712,9 @@ impl Controller {
         self.set_doc_kind(DocKind::Markdown);
         if let Ok(mut guard) = self.allowed_pdfs.write() {
             guard.clear();
+            if let Some(side_pdf) = &self.side_panel_pdf {
+                guard.insert(side_pdf.clone());
+            }
         }
         self.doc_title = clean
             .file_stem()
@@ -776,7 +877,17 @@ impl Controller {
                 let target = PathBuf::from(&path);
                 if let Some(kind) = folder::media_kind(&target) {
                     let clean = clean_canonical_path(&target);
-                    self.open_media_file(&clean, kind, None, webview);
+                    if !self.state.media_viewing_enabled {
+                        self.send_ui(
+                            webview,
+                            &UiMessage::MediaBlockedDisabled {
+                                path: clean.to_string_lossy().into_owned(),
+                                fragment: None,
+                            },
+                        );
+                    } else {
+                        self.open_media_file(&clean, kind, None, webview);
+                    }
                 } else if folder::is_pdf_file(&target) && !self.state.pdf_reading_enabled {
                     self.open_path_checked(&target, None, window, webview);
                 } else if self.is_dirty {
@@ -792,7 +903,17 @@ impl Controller {
             IpcCommand::OpenMedia { path } => {
                 let clean = clean_canonical_path(Path::new(&path));
                 if let Some(kind) = folder::media_kind(&clean) {
-                    self.open_media_file(&clean, kind, None, webview);
+                    if !self.state.media_viewing_enabled {
+                        self.send_ui(
+                            webview,
+                            &UiMessage::MediaBlockedDisabled {
+                                path: clean.to_string_lossy().into_owned(),
+                                fragment: None,
+                            },
+                        );
+                    } else {
+                        self.open_media_file(&clean, kind, None, webview);
+                    }
                 } else {
                     self.send_ui(
                         webview,
@@ -806,6 +927,15 @@ impl Controller {
             IpcCommand::CloseMedia => {
                 if let Ok(mut guard) = self.allowed_media.write() {
                     guard.clear();
+                }
+                if let Some(side_pdf) = self.side_panel_pdf.take()
+                    && self
+                        .current_file
+                        .as_ref()
+                        .is_none_or(|cur| !same_path(cur, &side_pdf))
+                    && let Ok(mut guard) = self.allowed_pdfs.write()
+                {
+                    guard.remove(&side_pdf);
                 }
             }
             IpcCommand::OpenFolderPath { path } => {
@@ -1048,18 +1178,36 @@ impl Controller {
             IpcCommand::SetPdfReading { enabled } => {
                 self.set_pdf_reading_enabled(enabled, window, webview);
             }
-            IpcCommand::EnablePdfAndOpen { path } => {
+            IpcCommand::EnablePdfAndOpen {
+                path,
+                fragment,
+                in_side_panel,
+            } => {
                 self.set_pdf_reading_enabled(true, window, webview);
                 self.send_ui(webview, &UiMessage::PdfReadingChanged { enabled: true });
                 let target = PathBuf::from(&path);
-                if self.is_dirty {
+                if in_side_panel {
+                    let clean = clean_canonical_path(&target);
+                    self.open_pdf_in_side_panel(&clean, fragment.as_deref(), webview);
+                } else if self.is_dirty {
                     self.pending_action = Some(PendingAction::OpenPath {
                         path: target,
-                        fragment: None,
+                        fragment,
                     });
                     self.send_ui(webview, &UiMessage::ConfirmClose);
                 } else {
-                    self.open_path_checked(&target, None, window, webview);
+                    self.open_path_checked(&target, fragment, window, webview);
+                }
+            }
+            IpcCommand::SetMediaViewing { enabled } => {
+                self.set_media_viewing_enabled(enabled, webview);
+            }
+            IpcCommand::EnableMediaAndOpen { path, fragment } => {
+                self.set_media_viewing_enabled(true, webview);
+                self.send_ui(webview, &UiMessage::MediaViewingChanged { enabled: true });
+                let clean = clean_canonical_path(Path::new(&path));
+                if let Some(kind) = folder::media_kind(&clean) {
+                    self.open_media_file(&clean, kind, fragment.as_deref(), webview);
                 }
             }
             IpcCommand::SkipUpdateVersion { version } => {
@@ -1169,9 +1317,7 @@ impl Controller {
             return;
         }
 
-        if folder::is_markdown_file(&resolved)
-            || (folder::is_pdf_file(&resolved) && self.state.pdf_reading_enabled)
-        {
+        if folder::is_markdown_file(&resolved) {
             if self.is_dirty {
                 self.pending_action = Some(PendingAction::OpenPath {
                     path: resolved,
@@ -1184,8 +1330,36 @@ impl Controller {
             return;
         }
 
+        if folder::is_pdf_file(&resolved) {
+            if !self.state.pdf_reading_enabled {
+                self.send_ui(
+                    webview,
+                    &UiMessage::PdfBlockedDisabled {
+                        path: resolved.to_string_lossy().into_owned(),
+                        fragment,
+                        in_side_panel: true,
+                    },
+                );
+                return;
+            }
+            let clean = clean_canonical_path(&resolved);
+            self.open_pdf_in_side_panel(&clean, fragment.as_deref(), webview);
+            return;
+        }
+
         if let Some(kind) = folder::media_kind(&resolved) {
-            self.open_media_file(&resolved, kind, fragment.as_deref(), webview);
+            if !self.state.media_viewing_enabled {
+                self.send_ui(
+                    webview,
+                    &UiMessage::MediaBlockedDisabled {
+                        path: resolved.to_string_lossy().into_owned(),
+                        fragment,
+                    },
+                );
+                return;
+            }
+            let clean = clean_canonical_path(&resolved);
+            self.open_media_file(&clean, kind, fragment.as_deref(), webview);
             return;
         }
 
@@ -1203,8 +1377,26 @@ impl Controller {
     fn set_pdf_reading_enabled(&mut self, enabled: bool, window: &Window, webview: &WebView) {
         self.state.pdf_reading_enabled = enabled;
         self.state.save();
-        if !enabled && self.current_doc_kind == DocKind::Pdf {
-            self.close_document(window, webview);
+        if !enabled {
+            if self.current_doc_kind == DocKind::Pdf {
+                self.close_document(window, webview);
+            }
+            if let Some(side_pdf) = self.side_panel_pdf.take()
+                && let Ok(mut guard) = self.allowed_pdfs.write()
+            {
+                guard.remove(&side_pdf);
+            }
+        }
+        if let Some(root) = self.current_folder.clone() {
+            self.open_folder(&root, webview, false);
+        }
+    }
+
+    fn set_media_viewing_enabled(&mut self, enabled: bool, webview: &WebView) {
+        self.state.media_viewing_enabled = enabled;
+        self.state.save();
+        if !enabled && let Ok(mut guard) = self.allowed_media.write() {
+            guard.clear();
         }
         if let Some(root) = self.current_folder.clone() {
             self.open_folder(&root, webview, false);
@@ -1224,6 +1416,9 @@ impl Controller {
         }
         if let Ok(mut guard) = self.allowed_pdfs.write() {
             guard.clear();
+            if let Some(side_pdf) = &self.side_panel_pdf {
+                guard.insert(side_pdf.clone());
+            }
         }
         self.update_title(window);
         self.send_ui(webview, &UiMessage::DocClosed);
@@ -1659,8 +1854,11 @@ fn main() -> wry::Result<()> {
                         .as_ref()
                         .is_some_and(|cur| same_path(cur, &root))
                     {
-                        let tree =
-                            folder::scan_folder_tree(&root, controller.state.pdf_reading_enabled);
+                        let tree = folder::scan_folder_tree(
+                            &root,
+                            controller.state.pdf_reading_enabled,
+                            controller.state.media_viewing_enabled,
+                        );
                         let paths = folder::collect_markdown_paths(&tree);
                         if paths != controller.last_folder_paths {
                             let total_files = paths.len();
@@ -1975,5 +2173,63 @@ mod tests {
         assert!(!is_cli_export_input_supported(&dir));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serializes_and_deserializes_media_and_side_pdf_ipc_messages() {
+        let cmd_media: IpcCommand =
+            serde_json::from_str(r#"{"cmd":"set_media_viewing","enabled":false}"#).unwrap();
+        assert!(matches!(
+            cmd_media,
+            IpcCommand::SetMediaViewing { enabled: false }
+        ));
+
+        let cmd_enable_media: IpcCommand = serde_json::from_str(
+            r#"{"cmd":"enable_media_and_open","path":"C:\\clip.mp3","fragment":"t=12"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            cmd_enable_media,
+            IpcCommand::EnableMediaAndOpen {
+                ref path,
+                fragment: Some(ref frag),
+            } if path == r"C:\clip.mp3" && frag == "t=12"
+        ));
+
+        let cmd_enable_pdf: IpcCommand = serde_json::from_str(
+            r#"{"cmd":"enable_pdf_and_open","path":"C:\\doc.pdf","fragment":"page=3","in_side_panel":true}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            cmd_enable_pdf,
+            IpcCommand::EnablePdfAndOpen {
+                ref path,
+                fragment: Some(ref frag),
+                in_side_panel: true,
+            } if path == r"C:\doc.pdf" && frag == "page=3"
+        ));
+
+        let pdf_blocked = serde_json::to_value(&UiMessage::PdfBlockedDisabled {
+            path: r"C:\doc.pdf".to_string(),
+            fragment: Some("page=3".to_string()),
+            in_side_panel: true,
+        })
+        .unwrap();
+        assert_eq!(pdf_blocked["type"], "pdf_blocked_disabled");
+        assert_eq!(pdf_blocked["fragment"], "page=3");
+        assert_eq!(pdf_blocked["in_side_panel"], true);
+
+        let media_blocked = serde_json::to_value(&UiMessage::MediaBlockedDisabled {
+            path: r"C:\clip.mp3".to_string(),
+            fragment: Some("t=12".to_string()),
+        })
+        .unwrap();
+        assert_eq!(media_blocked["type"], "media_blocked_disabled");
+        assert_eq!(media_blocked["fragment"], "t=12");
+
+        let media_changed =
+            serde_json::to_value(&UiMessage::MediaViewingChanged { enabled: true }).unwrap();
+        assert_eq!(media_changed["type"], "media_viewing_changed");
+        assert_eq!(media_changed["enabled"], true);
     }
 }

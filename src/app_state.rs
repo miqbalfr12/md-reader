@@ -168,6 +168,8 @@ pub struct AppState {
     pub integration_prompt_dismissed: bool,
     #[serde(default = "default_true")]
     pub pdf_reading_enabled: bool,
+    #[serde(default = "default_true")]
+    pub media_viewing_enabled: bool,
 }
 
 impl Default for AppState {
@@ -187,6 +189,7 @@ impl Default for AppState {
             skipped_version: None,
             integration_prompt_dismissed: false,
             pdf_reading_enabled: true,
+            media_viewing_enabled: true,
         }
     }
 }
@@ -381,12 +384,14 @@ mod tests {
         assert_eq!(loaded.skipped_version, None);
         assert!(!loaded.integration_prompt_dismissed);
         assert!(loaded.pdf_reading_enabled);
+        assert!(loaded.media_viewing_enabled);
 
         loaded.auto_check_updates = false;
         loaded.last_update_check = Some(1_765_000_000);
         loaded.skipped_version = Some("0.2.0".to_string());
         loaded.integration_prompt_dismissed = true;
         loaded.pdf_reading_enabled = false;
+        loaded.media_viewing_enabled = false;
         loaded.sidebar_width = 380;
         loaded.save_to(&path).unwrap();
 
@@ -396,6 +401,7 @@ mod tests {
         assert_eq!(reloaded.skipped_version.as_deref(), Some("0.2.0"));
         assert!(reloaded.integration_prompt_dismissed);
         assert!(!reloaded.pdf_reading_enabled);
+        assert!(!reloaded.media_viewing_enabled);
         assert_eq!(reloaded.sidebar_width, 380);
 
         let _ = fs::remove_dir_all(&dir);
